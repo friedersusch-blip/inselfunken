@@ -316,11 +316,11 @@ const Game = (() => {
         s.buildings[a.vertex] = { owner: pi, type: 'huette' };
         su.lastVertex = a.vertex; su.step = 'pfad';
         log(s, `${me.name} setzt eine Hütte.`);
-        if (su.idx >= s.players.length) {
+        {
           const g = emptyHand();
           s.board.vertices[a.vertex].hexes.forEach((h) => { const r = TERRAIN[s.board.hexes[h].terrain].res; if (r) g[r]++; });
           gain(me.hand, g);
-          if (handSize(g)) log(s, `${me.name} erhält ${fmtRes(g)}`);
+          if (handSize(g)) log(s, `${me.name} erhält Startrohstoffe: ${fmtRes(g)}`);
         }
         return null;
       }

@@ -253,7 +253,7 @@ function broadcast() {
 function hostStart() {
   if (lobby.length < 2) return toast('Mindestens 2 Spieler.');
   state = G.newGame(lobby.map((p) => p.name));
-  state.log.push('🌋 Willkommen auf der Insel! Jeder setzt reihum 2 Hütten mit je einem Pfad. Die zweite Hütte bringt erste Rohstoffe.');
+  state.log.push('🌋 Willkommen auf der Insel! Jeder setzt reihum 2 Hütten mit je einem Pfad. Jede Hütte bringt sofort Rohstoffe von ihren angrenzenden Feldern.');
   broadcast();
 }
 
@@ -664,7 +664,7 @@ function renderStatus() {
   const s = state, cur = s.players[s.current], mine = s.current === mySeat;
   let title = s.phase === 'ended' ? `🏆 ${esc(s.players[s.winner].name)} hat gewonnen!` : mine ? 'Du bist am Zug' : `${esc(cur.name)} ist am Zug`;
   let hint = '';
-  if (s.phase === 'setup') hint = mine ? (s.setup.step === 'huette' ? (s.setup.idx >= s.players.length ? 'Setze deine 2. Hütte. Sie bringt dir sofort je 1 Rohstoff von jedem angrenzenden Landfeld.' : 'Setze deine 1. Hütte auf einen leuchtenden Eckpunkt.') : 'Setze einen Pfad an deine neue Hütte.') : 'Aufbauphase: Warte auf die anderen.';
+  if (s.phase === 'setup') hint = mine ? (s.setup.step === 'huette' ? (s.setup.idx >= s.players.length ? 'Setze deine 2. Hütte. Auch sie bringt dir sofort je 1 Rohstoff von jedem angrenzenden Landfeld.' : 'Setze deine 1. Hütte. Sie bringt dir sofort je 1 Rohstoff von jedem angrenzenden Landfeld.') : 'Setze einen Pfad an deine neue Hütte.') : 'Aufbauphase: Warte auf die anderen.';
   else if (s.pending) {
     const p = s.pending;
     if (p.type === 'discard') hint = p.need[mySeat] ? `Du musst ${p.need[mySeat]} Karten abwerfen.` : 'Warte, bis alle abgeworfen haben …';
