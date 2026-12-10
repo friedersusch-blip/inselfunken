@@ -1,0 +1,1361 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inselfunken – Online-Siedlungsspiel</title>
+<style>
+  :root { --bg:#12324a; --panel:#f7f1e3; --ink:#2b2b2b; --accent:#e07a2e; --muted:#7b7465; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: radial-gradient(circle at 30% 20%, #1c4f6e, #0b2436); color: var(--ink); min-height: 100vh; }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 8px; padding: 7px 11px; background: var(--accent); color: #fff; font-weight: 600; }
+  button:disabled { background: #c9c0ad; color: #8a8270; cursor: not-allowed; }
+  button.sec { background: #e8dfcb; color: var(--ink); }
+  button.small { padding: 3px 8px; font-size: 13px; }
+  input, select { font: inherit; padding: 7px 9px; border: 1px solid #c9c0ad; border-radius: 8px; background: #fff; }
+  .hidden { display: none !important; }
+  .warnbox { background:#fff3cd; border:1px solid #e0b84a; border-radius:10px; padding:10px 12px; margin-bottom:14px; font-size:14px; line-height:1.45; }
+  /* Lobby */
+  #lobby { max-width: 460px; margin: 6vh auto; background: var(--panel); border-radius: 16px; padding: 26px; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+  #lobby h1 { margin: 0 0 2px; font-size: 34px; letter-spacing: .5px; }
+  #lobby .sub { color: var(--muted); margin-bottom: 18px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+  .row input { flex: 1; min-width: 120px; }
+  .code { font-size: 38px; font-weight: 800; letter-spacing: 6px; text-align: center; background: #fff; border-radius: 10px; padding: 8px; margin: 10px 0; }
+  .plist { list-style: none; padding: 0; margin: 8px 0; }
+  .plist li { padding: 6px 8px; background: #fff; margin: 4px 0; border-radius: 8px; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; flex: none; }
+  .hint { color: var(--muted); font-size: 14px; }
+  hr { border: 0; border-top: 1px solid #ddd2bb; margin: 16px 0; }
+  /* Spiel */
+  #game { display: flex; gap: 12px; padding: 10px; align-items: flex-start; }
+  #boardWrap { flex: 1 1 58%; min-width: 0; position: sticky; top: 10px; }
+  #board { border-radius: 18px; box-shadow: 0 10px 40px rgba(0,0,0,.5); width: 100%; height: auto; max-height: calc(100vh - 20px); display: block; }
+  #side { flex: 1 1 42%; max-width: 520px; display: flex; flex-direction: column; gap: 10px; }
+  .card { background: var(--panel); border-radius: 12px; padding: 10px 12px; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+  .card h3 { margin: 0 0 6px; font-size: 15px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+  #status { font-size: 17px; font-weight: 600; }
+  #status .hintline { font-weight: 400; font-size: 14px; color: var(--muted); margin-top: 3px; }
+  .dice { font-size: 30px; line-height: 1; }
+  .hand { display: flex; gap: 6px; flex-wrap: wrap; }
+  .res { background: #fff; border-radius: 10px; padding: 6px 8px; text-align: center; min-width: 62px; border: 2px solid transparent; }
+  .res .i { font-size: 24px; } .res { padding: 4px; } .res .n { font-weight: 800; font-size: 18px; } .res .l { font-size: 11px; color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .actions button { display: flex; flex-direction: column; align-items: flex-start; }
+  .actions button .c { font-size: 11px; font-weight: 400; opacity: .9; }
+  .actions button.on { outline: 3px solid #1f5a7d; }
+  .pl { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 8px; }
+  .pl.cur { background: #fff; box-shadow: inset 3px 0 0 var(--accent); }
+  .pl .nm { font-weight: 700; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pl .st { font-size: 13px; color: #555; white-space: nowrap; }
+  .vp { font-weight: 800; font-size: 18px; min-width: 34px; text-align: right; }
+  .badge { font-size: 11px; background: #ffe2b8; border-radius: 6px; padding: 1px 5px; margin-left: 4px; }
+  .off { opacity: .45; }
+  #log { max-height: 180px; overflow-y: auto; font-size: 13px; line-height: 1.45; }
+  .counter { display: flex; align-items: center; gap: 4px; background: #fff; border-radius: 8px; padding: 3px 5px; }
+  .counter span { min-width: 16px; text-align: center; font-weight: 700; }
+  .counter button { padding: 0 7px; font-size: 16px; background: #e8dfcb; color: #333; }
+  .grid5 { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+  .devc { display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 8px; padding: 6px 8px; margin: 4px 0; }
+  .devc .t { flex: 1; font-size: 13px; } .devc b { font-size: 14px; }
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 12px; }
+  .modal { background: var(--panel); border-radius: 16px; padding: 20px; max-width: 460px; width: 100%; box-shadow: 0 10px 40px rgba(0,0,0,.4); }
+
+  #diceOverlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; gap: 22px; pointer-events: none; z-index: 25; }
+  #diceOverlay .die { width: 78px; height: 78px; background: #fffdf6; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.45), inset 0 -5px 0 #e3d9c2; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 12px; }
+  #diceOverlay .die.roll { animation: tumble .9s cubic-bezier(.2,.7,.3,1); }
+  #diceOverlay .die .p { width: 13px; height: 13px; border-radius: 50%; background: #2b2b2b; align-self: center; justify-self: center; visibility: hidden; }
+  #diceOverlay .die .p.on { visibility: visible; }
+  #diceOverlay .sum { position: absolute; margin-top: 140px; font-size: 34px; font-weight: 900; color: #fff; text-shadow: 0 3px 10px rgba(0,0,0,.6); }
+  #diceOverlay.fade { transition: opacity .5s; opacity: 0; }
+  @keyframes tumble { 0% { transform: translate(-160px, -260px) rotate(-540deg) scale(.6); } 60% { transform: translate(10px, 10px) rotate(20deg) scale(1.08); } 80% { transform: translate(-4px, -6px) rotate(-6deg); } 100% { transform: none; } }
+  .res { position: relative; }
+  .res.gain { animation: glow 1.6s ease-out; }
+  .res .plus { position: absolute; top: -10px; right: -6px; background: #2f9e4f; color: #fff; font-weight: 800; font-size: 13px; border-radius: 10px; padding: 1px 7px; animation: pop 2.4s ease-out forwards; }
+  @keyframes glow { 0%, 40% { border-color: #2f9e4f; box-shadow: 0 0 14px #2f9e4f; } 100% { border-color: transparent; box-shadow: none; } }
+  @keyframes pop { 0% { transform: scale(0); opacity: 0; } 15% { transform: scale(1.25); opacity: 1; } 30% { transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
+  #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #2b2b2b; color: #fff; padding: 10px 16px; border-radius: 10px; z-index: 30; max-width: 90vw; }
+  .costs { font-size: 13px; line-height: 1.6; }
+  svg .target { cursor: pointer; }
+  svg .tv { fill: rgba(255,255,255,.85); stroke: #1f5a7d; stroke-width: 2.5; animation: pulse 1.1s infinite; }
+  svg .te { stroke: rgba(255,255,255,.9); stroke-width: 9; stroke-linecap: round; stroke-dasharray: 4 6; animation: pulse 1.1s infinite; }
+  svg .th { fill: rgba(255,255,255,.25); stroke: #fff; stroke-width: 3; }
+  svg .th:hover { fill: rgba(255,255,255,.5); }
+  svg .te:hover, svg .tv:hover { stroke: #e07a2e; }
+  @keyframes pulse { 50% { opacity: .45; } }
+  @media (max-width: 860px) {
+    #game { flex-direction: column; padding: 6px; }
+    #boardWrap { position: static; width: 100%; }
+    #side { max-width: none; width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<div id="lobby">
+  <h1>🌋 Inselfunken</h1>
+  <div class="sub">Sammle Rohstoffe, baue Pfade, Hütten und Türme – wer zuerst 10 Ruhmpunkte hat, gewinnt. 2 bis 4 Spieler, jeder an seinem eigenen Gerät.</div>
+  <div id="lobbyStart">
+    <div class="row"><input id="nameIn" maxlength="16" placeholder="Dein Name"></div>
+    <div class="row"><button id="btnHost">Neues Spiel erstellen</button></div>
+    <hr>
+    <div class="row"><input id="codeIn" maxlength="5" placeholder="Spielcode" style="text-transform:uppercase"><button id="btnJoin">Beitreten</button></div>
+    <div id="resumeBox" class="hidden"><hr><div class="row"><button class="sec" id="btnResume">Mein laufendes Spiel als Gastgeber fortsetzen</button></div></div>
+    <div class="hint" id="lobbyMsg"></div>
+  </div>
+  <div id="lobbyWait" class="hidden">
+    <div class="hint" id="waitRole"></div>
+    <div class="code" id="codeShow"></div>
+    <div class="row" id="inviteRow"><button class="sec" id="btnCopy">Einladungslink kopieren</button></div>
+    <ul class="plist" id="lobbyPlayers"></ul>
+    <div class="row"><button id="btnStart" class="hidden">Spiel starten</button></div>
+    <div class="hint" id="waitMsg"></div>
+  </div>
+</div>
+
+<div id="game" class="hidden">
+  <div id="boardWrap"><svg id="board" viewBox="-312 -298 624 596"></svg></div>
+  <div id="side">
+    <div class="card" id="status"></div>
+    <div class="card"><h3>Deine Rohstoffe</h3><div class="hand" id="hand"></div></div>
+    <div class="card"><h3>Aktionen</h3><div class="actions" id="actions"></div></div>
+    <div class="card" id="tradeCard"></div>
+    <div class="card" id="devCard"></div>
+    <div class="card"><h3>Spieler</h3><div id="players"></div></div>
+    <div class="card"><h3>Chronik</h3><div id="log"></div></div>
+    <div class="card costs"><h3>Baukosten & Regeln</h3>
+      <div id="costs"></div>
+      <div class="hint" style="margin-top:6px">Hütte = 1 Punkt, Turm = 2 Punkte, längster Pfad (ab 5) und größte Rittermacht (ab 3) je 2 Punkte. Hütten brauchen Abstand von einem Feld zu jeder anderen Hütte. Bei einer 7 kommt der Räuber: Wer mehr als 7 Karten hat, wirft die Hälfte ab, dann wird der Räuber versetzt und blockiert sein Feld. Tauschen mit der Bank: 4 gleiche gegen 1. Mit einer Hütte oder einem Turm an einem Hafen: 3:1 (❓-Hafen) oder 2:1 für den abgebildeten Rohstoff.</div>
+    </div>
+  </div>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toast" class="hidden"></div>
+<div id="diceOverlay" class="hidden"></div>
+
+<script>(()=>{function e(e,t,n,r){Object.defineProperty(e,t,{get:n,set:r,enumerable:!0,configurable:!0})}function t(e){return e&&e.__esModule?e.default:e}class n{constructor(){this.chunkedMTU=16300,this._dataCount=1,this.chunk=e=>{let t=[],n=e.byteLength,r=Math.ceil(n/this.chunkedMTU),i=0,s=0;for(;s<n;){let o=Math.min(n,s+this.chunkedMTU),a=e.slice(s,o),c={__peerData:this._dataCount,n:i,data:a,total:r};t.push(c),s=o,i++}return this._dataCount++,t}}}class r{append_buffer(e){this.flush(),this._parts.push(e)}append(e){this._pieces.push(e)}flush(){if(this._pieces.length>0){let e=new Uint8Array(this._pieces);this._parts.push(e),this._pieces=[]}}toArrayBuffer(){let e=[];for(let t of this._parts)e.push(t);return function(e){let t=0;for(let n of e)t+=n.byteLength;let n=new Uint8Array(t),r=0;for(let t of e){let e=new Uint8Array(t.buffer,t.byteOffset,t.byteLength);n.set(e,r),r+=t.byteLength}return n}(e).buffer}constructor(){this.encoder=new TextEncoder,this._pieces=[],this._parts=[]}}function i(e){return new o(e).unpack()}function s(e){let t=new a,n=t.pack(e);return n instanceof Promise?n.then(()=>t.getBuffer()):t.getBuffer()}class o{unpack(){let e,t=this.unpack_uint8();if(t<128)return t;if((224^t)<32)return(224^t)-32;if((e=160^t)<=15)return this.unpack_raw(e);if((e=176^t)<=15)return this.unpack_string(e);if((e=144^t)<=15)return this.unpack_array(e);if((e=128^t)<=15)return this.unpack_map(e);switch(t){case 192:return null;case 193:case 212:case 213:case 214:case 215:return;case 194:return!1;case 195:return!0;case 202:return this.unpack_float();case 203:return this.unpack_double();case 204:return this.unpack_uint8();case 205:return this.unpack_uint16();case 206:return this.unpack_uint32();case 207:return this.unpack_uint64();case 208:return this.unpack_int8();case 209:return this.unpack_int16();case 210:return this.unpack_int32();case 211:return this.unpack_int64();case 216:return e=this.unpack_uint16(),this.unpack_string(e);case 217:return e=this.unpack_uint32(),this.unpack_string(e);case 218:return e=this.unpack_uint16(),this.unpack_raw(e);case 219:return e=this.unpack_uint32(),this.unpack_raw(e);case 220:return e=this.unpack_uint16(),this.unpack_array(e);case 221:return e=this.unpack_uint32(),this.unpack_array(e);case 222:return e=this.unpack_uint16(),this.unpack_map(e);case 223:return e=this.unpack_uint32(),this.unpack_map(e)}}unpack_uint8(){let e=255&this.dataView[this.index];return this.index++,e}unpack_uint16(){let e=this.read(2),t=(255&e[0])*256+(255&e[1]);return this.index+=2,t}unpack_uint32(){let e=this.read(4),t=((256*e[0]+e[1])*256+e[2])*256+e[3];return this.index+=4,t}unpack_uint64(){let e=this.read(8),t=((((((256*e[0]+e[1])*256+e[2])*256+e[3])*256+e[4])*256+e[5])*256+e[6])*256+e[7];return this.index+=8,t}unpack_int8(){let e=this.unpack_uint8();return e<128?e:e-256}unpack_int16(){let e=this.unpack_uint16();return e<32768?e:e-65536}unpack_int32(){let e=this.unpack_uint32();return e<0x80000000?e:e-0x100000000}unpack_int64(){let e=this.unpack_uint64();return e<0x8000000000000000?e:e-0xffffffffffffffff}unpack_raw(e){if(this.length<this.index+e)throw Error(`BinaryPackFailure: index is out of range ${this.index} ${e} ${this.length}`);let t=this.dataBuffer.slice(this.index,this.index+e);return this.index+=e,t}unpack_string(e){let t,n,r=this.read(e),i=0,s="";for(;i<e;)(t=r[i])<160?(n=t,i++):(192^t)<32?(n=(31&t)<<6|63&r[i+1],i+=2):(224^t)<16?(n=(15&t)<<12|(63&r[i+1])<<6|63&r[i+2],i+=3):(n=(7&t)<<18|(63&r[i+1])<<12|(63&r[i+2])<<6|63&r[i+3],i+=4),s+=String.fromCodePoint(n);return this.index+=e,s}unpack_array(e){let t=Array(e);for(let n=0;n<e;n++)t[n]=this.unpack();return t}unpack_map(e){let t={};for(let n=0;n<e;n++)t[this.unpack()]=this.unpack();return t}unpack_float(){let e=this.unpack_uint32();return(0==e>>31?1:-1)*(8388607&e|8388608)*2**((e>>23&255)-127-23)}unpack_double(){let e=this.unpack_uint32(),t=this.unpack_uint32(),n=(e>>20&2047)-1023;return(0==e>>31?1:-1)*((1048575&e|1048576)*2**(n-20)+t*2**(n-52))}read(e){let t=this.index;if(t+e<=this.length)return this.dataView.subarray(t,t+e);throw Error("BinaryPackFailure: read index out of range")}constructor(e){this.index=0,this.dataBuffer=e,this.dataView=new Uint8Array(this.dataBuffer),this.length=this.dataBuffer.byteLength}}class a{getBuffer(){return this._bufferBuilder.toArrayBuffer()}pack(e){if("string"==typeof e)this.pack_string(e);else if("number"==typeof e)Math.floor(e)===e?this.pack_integer(e):this.pack_double(e);else if("boolean"==typeof e)!0===e?this._bufferBuilder.append(195):!1===e&&this._bufferBuilder.append(194);else if(void 0===e)this._bufferBuilder.append(192);else if("object"==typeof e)if(null===e)this._bufferBuilder.append(192);else{let t=e.constructor;if(e instanceof Array){let t=this.pack_array(e);if(t instanceof Promise)return t.then(()=>this._bufferBuilder.flush())}else if(e instanceof ArrayBuffer)this.pack_bin(new Uint8Array(e));else if("BYTES_PER_ELEMENT"in e)this.pack_bin(new Uint8Array(e.buffer,e.byteOffset,e.byteLength));else if(e instanceof Date)this.pack_string(e.toString());else if(e instanceof Blob)return e.arrayBuffer().then(e=>{this.pack_bin(new Uint8Array(e)),this._bufferBuilder.flush()});else if(t==Object||t.toString().startsWith("class")){let t=this.pack_object(e);if(t instanceof Promise)return t.then(()=>this._bufferBuilder.flush())}else throw Error(`Type "${t.toString()}" not yet supported`)}else throw Error(`Type "${typeof e}" not yet supported`);this._bufferBuilder.flush()}pack_bin(e){let t=e.length;if(t<=15)this.pack_uint8(160+t);else if(t<=65535)this._bufferBuilder.append(218),this.pack_uint16(t);else if(t<=0xffffffff)this._bufferBuilder.append(219),this.pack_uint32(t);else throw Error("Invalid length");this._bufferBuilder.append_buffer(e)}pack_string(e){let t=this._textEncoder.encode(e),n=t.length;if(n<=15)this.pack_uint8(176+n);else if(n<=65535)this._bufferBuilder.append(216),this.pack_uint16(n);else if(n<=0xffffffff)this._bufferBuilder.append(217),this.pack_uint32(n);else throw Error("Invalid length");this._bufferBuilder.append_buffer(t)}pack_array(e){let t=e.length;if(t<=15)this.pack_uint8(144+t);else if(t<=65535)this._bufferBuilder.append(220),this.pack_uint16(t);else if(t<=0xffffffff)this._bufferBuilder.append(221),this.pack_uint32(t);else throw Error("Invalid length");let n=r=>{if(r<t){let t=this.pack(e[r]);return t instanceof Promise?t.then(()=>n(r+1)):n(r+1)}};return n(0)}pack_integer(e){if(e>=-32&&e<=127)this._bufferBuilder.append(255&e);else if(e>=0&&e<=255)this._bufferBuilder.append(204),this.pack_uint8(e);else if(e>=-128&&e<=127)this._bufferBuilder.append(208),this.pack_int8(e);else if(e>=0&&e<=65535)this._bufferBuilder.append(205),this.pack_uint16(e);else if(e>=-32768&&e<=32767)this._bufferBuilder.append(209),this.pack_int16(e);else if(e>=0&&e<=0xffffffff)this._bufferBuilder.append(206),this.pack_uint32(e);else if(e>=-0x80000000&&e<=0x7fffffff)this._bufferBuilder.append(210),this.pack_int32(e);else if(e>=-0x8000000000000000&&e<=0x8000000000000000)this._bufferBuilder.append(211),this.pack_int64(e);else if(e>=0&&e<=0xffffffffffffffff)this._bufferBuilder.append(207),this.pack_uint64(e);else throw Error("Invalid integer")}pack_double(e){let t=0;e<0&&(t=1,e=-e);let n=Math.floor(Math.log(e)/Math.LN2),r=Math.floor((e/2**n-1)*0x10000000000000),i=t<<31|n+1023<<20|r/0x100000000&1048575;this._bufferBuilder.append(203),this.pack_int32(i),this.pack_int32(r%0x100000000)}pack_object(e){let t=Object.keys(e),n=t.length;if(n<=15)this.pack_uint8(128+n);else if(n<=65535)this._bufferBuilder.append(222),this.pack_uint16(n);else if(n<=0xffffffff)this._bufferBuilder.append(223),this.pack_uint32(n);else throw Error("Invalid length");let r=n=>{if(n<t.length){let i=t[n];if(e.hasOwnProperty(i)){this.pack(i);let t=this.pack(e[i]);if(t instanceof Promise)return t.then(()=>r(n+1))}return r(n+1)}};return r(0)}pack_uint8(e){this._bufferBuilder.append(e)}pack_uint16(e){this._bufferBuilder.append(e>>8),this._bufferBuilder.append(255&e)}pack_uint32(e){let t=0|e;this._bufferBuilder.append((0xff000000&t)>>>24),this._bufferBuilder.append((0xff0000&t)>>>16),this._bufferBuilder.append((65280&t)>>>8),this._bufferBuilder.append(255&t)}pack_uint64(e){let t=e/0x100000000,n=e%0x100000000;this._bufferBuilder.append((0xff000000&t)>>>24),this._bufferBuilder.append((0xff0000&t)>>>16),this._bufferBuilder.append((65280&t)>>>8),this._bufferBuilder.append(255&t),this._bufferBuilder.append((0xff000000&n)>>>24),this._bufferBuilder.append((0xff0000&n)>>>16),this._bufferBuilder.append((65280&n)>>>8),this._bufferBuilder.append(255&n)}pack_int8(e){this._bufferBuilder.append(255&e)}pack_int16(e){this._bufferBuilder.append((65280&e)>>8),this._bufferBuilder.append(255&e)}pack_int32(e){this._bufferBuilder.append(e>>>24&255),this._bufferBuilder.append((0xff0000&e)>>>16),this._bufferBuilder.append((65280&e)>>>8),this._bufferBuilder.append(255&e)}pack_int64(e){let t=Math.floor(e/0x100000000),n=e%0x100000000;this._bufferBuilder.append((0xff000000&t)>>>24),this._bufferBuilder.append((0xff0000&t)>>>16),this._bufferBuilder.append((65280&t)>>>8),this._bufferBuilder.append(255&t),this._bufferBuilder.append((0xff000000&n)>>>24),this._bufferBuilder.append((0xff0000&n)>>>16),this._bufferBuilder.append((65280&n)>>>8),this._bufferBuilder.append(255&n)}constructor(){this._bufferBuilder=new r,this._textEncoder=new TextEncoder}}"use strict";let c=!0,p=!0;function d(e,t,n){let r=e.match(t);return r&&r.length>=n&&parseInt(r[n],10)}function l(e,t,n){if(!e.RTCPeerConnection)return;let r=e.RTCPeerConnection.prototype,i=r.addEventListener;r.addEventListener=function(e,r){if(e!==t)return i.apply(this,arguments);let s=e=>{let t=n(e);t&&(r.handleEvent?r.handleEvent(t):r(t))};return this._eventMap=this._eventMap||{},this._eventMap[t]||(this._eventMap[t]=new Map),this._eventMap[t].set(r,s),i.apply(this,[e,s])};let s=r.removeEventListener;r.removeEventListener=function(e,n){if(e!==t||!this._eventMap||!this._eventMap[t]||!this._eventMap[t].has(n))return s.apply(this,arguments);let r=this._eventMap[t].get(n);return this._eventMap[t].delete(n),0===this._eventMap[t].size&&delete this._eventMap[t],0===Object.keys(this._eventMap).length&&delete this._eventMap,s.apply(this,[e,r])},Object.defineProperty(r,"on"+t,{get(){return this["_on"+t]},set(e){this["_on"+t]&&(this.removeEventListener(t,this["_on"+t]),delete this["_on"+t]),e&&this.addEventListener(t,this["_on"+t]=e)},enumerable:!0,configurable:!0})}function h(e){return"boolean"!=typeof e?Error("Argument type: "+typeof e+". Please use a boolean."):(c=e,e?"adapter.js logging disabled":"adapter.js logging enabled")}function u(e){return"boolean"!=typeof e?Error("Argument type: "+typeof e+". Please use a boolean."):(p=!e,"adapter.js deprecation warnings "+(e?"disabled":"enabled"))}function f(){"object"==typeof window&&(c||"undefined"!=typeof console&&"function"==typeof console.log&&console.log.apply(console,arguments))}function m(e,t){p&&console.warn(e+" is deprecated, please use "+t+" instead.")}function _(e){return"[object Object]"===Object.prototype.toString.call(e)}function g(e,t,n){let r=n?"outbound-rtp":"inbound-rtp",i=new Map;if(null===t)return i;let s=[];return e.forEach(e=>{"track"===e.type&&e.trackIdentifier===t.id&&s.push(e)}),s.forEach(t=>{e.forEach(n=>{n.type===r&&n.trackId===t.id&&function e(t,n,r){!n||r.has(n.id)||(r.set(n.id,n),Object.keys(n).forEach(i=>{i.endsWith("Id")?e(t,t.get(n[i]),r):i.endsWith("Ids")&&n[i].forEach(n=>{e(t,t.get(n),r)})}))}(e,n,i)})}),i}"use strict";var y={};function C(e,t){let n=e&&e.navigator;if(!n.mediaDevices)return;let r=function(e){if("object"!=typeof e||e.mandatory||e.optional)return e;let t={};return Object.keys(e).forEach(n=>{if("require"===n||"advanced"===n||"mediaSource"===n)return;let r="object"==typeof e[n]?e[n]:{ideal:e[n]};void 0!==r.exact&&"number"==typeof r.exact&&(r.min=r.max=r.exact);let i=function(e,t){return e?e+t.charAt(0).toUpperCase()+t.slice(1):"deviceId"===t?"sourceId":t};if(void 0!==r.ideal){t.optional=t.optional||[];let e={};"number"==typeof r.ideal?(e[i("min",n)]=r.ideal,t.optional.push(e),(e={})[i("max",n)]=r.ideal):e[i("",n)]=r.ideal,t.optional.push(e)}void 0!==r.exact&&"number"!=typeof r.exact?(t.mandatory=t.mandatory||{},t.mandatory[i("",n)]=r.exact):["min","max"].forEach(e=>{void 0!==r[e]&&(t.mandatory=t.mandatory||{},t.mandatory[i(e,n)]=r[e])})}),e.advanced&&(t.optional=(t.optional||[]).concat(e.advanced)),t},i=function(e,i){if(t.version>=61)return i(e);if((e=JSON.parse(JSON.stringify(e)))&&"object"==typeof e.audio){let t=function(e,t,n){t in e&&!(n in e)&&(e[n]=e[t],delete e[t])};t((e=JSON.parse(JSON.stringify(e))).audio,"autoGainControl","googAutoGainControl"),t(e.audio,"noiseSuppression","googNoiseSuppression"),e.audio=r(e.audio)}if(e&&"object"==typeof e.video){let s=e.video.facingMode;s=s&&("object"==typeof s?s:{ideal:s});let o=t.version<66;if(s&&("user"===s.exact||"environment"===s.exact||"user"===s.ideal||"environment"===s.ideal)&&!(n.mediaDevices.getSupportedConstraints&&n.mediaDevices.getSupportedConstraints().facingMode&&!o)){let t;if(delete e.video.facingMode,"environment"===s.exact||"environment"===s.ideal?t=["back","rear"]:("user"===s.exact||"user"===s.ideal)&&(t=["front"]),t)return n.mediaDevices.enumerateDevices().then(n=>{let o=(n=n.filter(e=>"videoinput"===e.kind)).find(e=>t.some(t=>e.label.toLowerCase().includes(t)));return!o&&n.length&&t.includes("back")&&(o=n[n.length-1]),o&&(e.video.deviceId=s.exact?{exact:o.deviceId}:{ideal:o.deviceId}),e.video=r(e.video),f("chrome: "+JSON.stringify(e)),i(e)})}e.video=r(e.video)}return f("chrome: "+JSON.stringify(e)),i(e)},s=function(e){return t.version>=64?e:{name:({PermissionDeniedError:"NotAllowedError",PermissionDismissedError:"NotAllowedError",InvalidStateError:"NotAllowedError",DevicesNotFoundError:"NotFoundError",ConstraintNotSatisfiedError:"OverconstrainedError",TrackStartError:"NotReadableError",MediaDeviceFailedDueToShutdown:"NotAllowedError",MediaDeviceKillSwitchOn:"NotAllowedError",TabCaptureError:"AbortError",ScreenCaptureError:"AbortError",DeviceCaptureError:"AbortError"})[e.name]||e.name,message:e.message,constraint:e.constraint||e.constraintName,toString(){return this.name+(this.message&&": ")+this.message}}};if(n.getUserMedia=(function(e,t,r){i(e,e=>{n.webkitGetUserMedia(e,t,e=>{r&&r(s(e))})})}).bind(n),n.mediaDevices.getUserMedia){let e=n.mediaDevices.getUserMedia.bind(n.mediaDevices);n.mediaDevices.getUserMedia=function(t){return i(t,t=>e(t).then(e=>{if(t.audio&&!e.getAudioTracks().length||t.video&&!e.getVideoTracks().length)throw e.getTracks().forEach(e=>{e.stop()}),new DOMException("","NotFoundError");return e},e=>Promise.reject(s(e))))}}}"use strict";function v(e){e.MediaStream=e.MediaStream||e.webkitMediaStream}function b(e){if("object"!=typeof e||!e.RTCPeerConnection||"ontrack"in e.RTCPeerConnection.prototype)l(e,"track",e=>(e.transceiver||Object.defineProperty(e,"transceiver",{value:{receiver:e.receiver}}),e));else{Object.defineProperty(e.RTCPeerConnection.prototype,"ontrack",{get(){return this._ontrack},set(e){this._ontrack&&this.removeEventListener("track",this._ontrack),this.addEventListener("track",this._ontrack=e)},enumerable:!0,configurable:!0});let t=e.RTCPeerConnection.prototype.setRemoteDescription;e.RTCPeerConnection.prototype.setRemoteDescription=function(){return this._ontrackpoly||(this._ontrackpoly=t=>{t.stream.addEventListener("addtrack",n=>{let r;r=e.RTCPeerConnection.prototype.getReceivers?this.getReceivers().find(e=>e.track&&e.track.id===n.track.id):{track:n.track};let i=new Event("track");i.track=n.track,i.receiver=r,i.transceiver={receiver:r},i.streams=[t.stream],this.dispatchEvent(i)}),t.stream.getTracks().forEach(n=>{let r;r=e.RTCPeerConnection.prototype.getReceivers?this.getReceivers().find(e=>e.track&&e.track.id===n.id):{track:n};let i=new Event("track");i.track=n,i.receiver=r,i.transceiver={receiver:r},i.streams=[t.stream],this.dispatchEvent(i)})},this.addEventListener("addstream",this._ontrackpoly)),t.apply(this,arguments)}}}function T(e){if("object"==typeof e&&e.RTCPeerConnection&&!("getSenders"in e.RTCPeerConnection.prototype)&&"createDTMFSender"in e.RTCPeerConnection.prototype){let t=function(e,t){return{track:t,get dtmf(){return void 0===this._dtmf&&("audio"===t.kind?this._dtmf=e.createDTMFSender(t):this._dtmf=null),this._dtmf},_pc:e}};if(!e.RTCPeerConnection.prototype.getSenders){e.RTCPeerConnection.prototype.getSenders=function(){return this._senders=this._senders||[],this._senders.slice()};let n=e.RTCPeerConnection.prototype.addTrack;e.RTCPeerConnection.prototype.addTrack=function(e,r){let i=n.apply(this,arguments);return i||(i=t(this,e),this._senders.push(i)),i};let r=e.RTCPeerConnection.prototype.removeTrack;e.RTCPeerConnection.prototype.removeTrack=function(e){r.apply(this,arguments);let t=this._senders.indexOf(e);-1!==t&&this._senders.splice(t,1)}}let n=e.RTCPeerConnection.prototype.addStream;e.RTCPeerConnection.prototype.addStream=function(e){this._senders=this._senders||[],n.apply(this,[e]),e.getTracks().forEach(e=>{this._senders.push(t(this,e))})};let r=e.RTCPeerConnection.prototype.removeStream;e.RTCPeerConnection.prototype.removeStream=function(e){this._senders=this._senders||[],r.apply(this,[e]),e.getTracks().forEach(e=>{let t=this._senders.find(t=>t.track===e);t&&this._senders.splice(this._senders.indexOf(t),1)})}}else if("object"==typeof e&&e.RTCPeerConnection&&"getSenders"in e.RTCPeerConnection.prototype&&"createDTMFSender"in e.RTCPeerConnection.prototype&&e.RTCRtpSender&&!("dtmf"in e.RTCRtpSender.prototype)){let t=e.RTCPeerConnection.prototype.getSenders;e.RTCPeerConnection.prototype.getSenders=function(){let e=t.apply(this,[]);return e.forEach(e=>e._pc=this),e},Object.defineProperty(e.RTCRtpSender.prototype,"dtmf",{get(){return void 0===this._dtmf&&("audio"===this.track.kind?this._dtmf=this._pc.createDTMFSender(this.track):this._dtmf=null),this._dtmf}})}}function S(e){if(!("object"==typeof e&&e.RTCPeerConnection&&e.RTCRtpSender&&e.RTCRtpReceiver))return;if(!("getStats"in e.RTCRtpSender.prototype)){let t=e.RTCPeerConnection.prototype.getSenders;t&&(e.RTCPeerConnection.prototype.getSenders=function(){let e=t.apply(this,[]);return e.forEach(e=>e._pc=this),e});let n=e.RTCPeerConnection.prototype.addTrack;n&&(e.RTCPeerConnection.prototype.addTrack=function(){let e=n.apply(this,arguments);return e._pc=this,e}),e.RTCRtpSender.prototype.getStats=function(){let e=this;return this._pc.getStats().then(t=>g(t,e.track,!0))}}if(!("getStats"in e.RTCRtpReceiver.prototype)){let t=e.RTCPeerConnection.prototype.getReceivers;t&&(e.RTCPeerConnection.prototype.getReceivers=function(){let e=t.apply(this,[]);return e.forEach(e=>e._pc=this),e}),l(e,"track",e=>(e.receiver._pc=e.srcElement,e)),e.RTCRtpReceiver.prototype.getStats=function(){let e=this;return this._pc.getStats().then(t=>g(t,e.track,!1))}}if(!("getStats"in e.RTCRtpSender.prototype&&"getStats"in e.RTCRtpReceiver.prototype))return;let t=e.RTCPeerConnection.prototype.getStats;e.RTCPeerConnection.prototype.getStats=function(){if(arguments.length>0&&arguments[0]instanceof e.MediaStreamTrack){let e,t,n,r=arguments[0];return(this.getSenders().forEach(t=>{t.track===r&&(e?n=!0:e=t)}),this.getReceivers().forEach(e=>(e.track===r&&(t?n=!0:t=e),e.track===r)),n||e&&t)?Promise.reject(new DOMException("There are more than one sender or receiver for the track.","InvalidAccessError")):e?e.getStats():t?t.getStats():Promise.reject(new DOMException("There is no sender or receiver for the track.","InvalidAccessError"))}return t.apply(this,arguments)}}function k(e){e.RTCPeerConnection.prototype.getLocalStreams=function(){return this._shimmedLocalStreams=this._shimmedLocalStreams||{},Object.keys(this._shimmedLocalStreams).map(e=>this._shimmedLocalStreams[e][0])};let t=e.RTCPeerConnection.prototype.addTrack;e.RTCPeerConnection.prototype.addTrack=function(e,n){if(!n)return t.apply(this,arguments);this._shimmedLocalStreams=this._shimmedLocalStreams||{};let r=t.apply(this,arguments);return this._shimmedLocalStreams[n.id]?-1===this._shimmedLocalStreams[n.id].indexOf(r)&&this._shimmedLocalStreams[n.id].push(r):this._shimmedLocalStreams[n.id]=[n,r],r};let n=e.RTCPeerConnection.prototype.addStream;e.RTCPeerConnection.prototype.addStream=function(e){this._shimmedLocalStreams=this._shimmedLocalStreams||{},e.getTracks().forEach(e=>{if(this.getSenders().find(t=>t.track===e))throw new DOMException("Track already exists.","InvalidAccessError")});let t=this.getSenders();n.apply(this,arguments);let r=this.getSenders().filter(e=>-1===t.indexOf(e));this._shimmedLocalStreams[e.id]=[e].concat(r)};let r=e.RTCPeerConnection.prototype.removeStream;e.RTCPeerConnection.prototype.removeStream=function(e){return this._shimmedLocalStreams=this._shimmedLocalStreams||{},delete this._shimmedLocalStreams[e.id],r.apply(this,arguments)};let i=e.RTCPeerConnection.prototype.removeTrack;e.RTCPeerConnection.prototype.removeTrack=function(e){return this._shimmedLocalStreams=this._shimmedLocalStreams||{},e&&Object.keys(this._shimmedLocalStreams).forEach(t=>{let n=this._shimmedLocalStreams[t].indexOf(e);-1!==n&&this._shimmedLocalStreams[t].splice(n,1),1===this._shimmedLocalStreams[t].length&&delete this._shimmedLocalStreams[t]}),i.apply(this,arguments)}}function R(e,t){if(!e.RTCPeerConnection)return;if(e.RTCPeerConnection.prototype.addTrack&&t.version>=65)return k(e);let n=e.RTCPeerConnection.prototype.getLocalStreams;e.RTCPeerConnection.prototype.getLocalStreams=function(){let e=n.apply(this);return this._reverseStreams=this._reverseStreams||{},e.map(e=>this._reverseStreams[e.id])};let r=e.RTCPeerConnection.prototype.addStream;e.RTCPeerConnection.prototype.addStream=function(t){if(this._streams=this._streams||{},this._reverseStreams=this._reverseStreams||{},t.getTracks().forEach(e=>{if(this.getSenders().find(t=>t.track===e))throw new DOMException("Track already exists.","InvalidAccessError")}),!this._reverseStreams[t.id]){let n=new e.MediaStream(t.getTracks());this._streams[t.id]=n,this._reverseStreams[n.id]=t,t=n}r.apply(this,[t])};let i=e.RTCPeerConnection.prototype.removeStream;function s(e,t){let n=t.sdp;return Object.keys(e._reverseStreams||[]).forEach(t=>{let r=e._reverseStreams[t],i=e._streams[r.id];n=n.replace(RegExp(i.id,"g"),r.id)}),new RTCSessionDescription({type:t.type,sdp:n})}e.RTCPeerConnection.prototype.removeStream=function(e){this._streams=this._streams||{},this._reverseStreams=this._reverseStreams||{},i.apply(this,[this._streams[e.id]||e]),delete this._reverseStreams[this._streams[e.id]?this._streams[e.id].id:e.id],delete this._streams[e.id]},e.RTCPeerConnection.prototype.addTrack=function(t,n){if("closed"===this.signalingState)throw new DOMException("The RTCPeerConnection's signalingState is 'closed'.","InvalidStateError");let r=[].slice.call(arguments,1);if(1!==r.length||!r[0].getTracks().find(e=>e===t))throw new DOMException("The adapter.js addTrack polyfill only supports a single  stream which is associated with the specified track.","NotSupportedError");if(this.getSenders().find(e=>e.track===t))throw new DOMException("Track already exists.","InvalidAccessError");this._streams=this._streams||{},this._reverseStreams=this._reverseStreams||{};let i=this._streams[n.id];if(i)i.addTrack(t),Promise.resolve().then(()=>{this.dispatchEvent(new Event("negotiationneeded"))});else{let r=new e.MediaStream([t]);this._streams[n.id]=r,this._reverseStreams[r.id]=n,this.addStream(r)}return this.getSenders().find(e=>e.track===t)},["createOffer","createAnswer"].forEach(function(t){let n=e.RTCPeerConnection.prototype[t];e.RTCPeerConnection.prototype[t]=({[t](){let e=arguments,t=arguments.length&&"function"==typeof arguments[0];return t?n.apply(this,[t=>{let n=s(this,t);e[0].apply(null,[n])},t=>{e[1]&&e[1].apply(null,t)},arguments[2]]):n.apply(this,arguments).then(e=>s(this,e))}})[t]});let o=e.RTCPeerConnection.prototype.setLocalDescription;e.RTCPeerConnection.prototype.setLocalDescription=function(){var e,t;let n;return arguments.length&&arguments[0].type?(arguments[0]=(e=this,t=arguments[0],n=t.sdp,Object.keys(e._reverseStreams||[]).forEach(t=>{let r=e._reverseStreams[t],i=e._streams[r.id];n=n.replace(RegExp(r.id,"g"),i.id)}),new RTCSessionDescription({type:t.type,sdp:n})),o.apply(this,arguments)):o.apply(this,arguments)};let a=Object.getOwnPropertyDescriptor(e.RTCPeerConnection.prototype,"localDescription");Object.defineProperty(e.RTCPeerConnection.prototype,"localDescription",{get(){let e=a.get.apply(this);return""===e.type?e:s(this,e)}}),e.RTCPeerConnection.prototype.removeTrack=function(e){let t;if("closed"===this.signalingState)throw new DOMException("The RTCPeerConnection's signalingState is 'closed'.","InvalidStateError");if(!e._pc)throw new DOMException("Argument 1 of RTCPeerConnection.removeTrack does not implement interface RTCRtpSender.","TypeError");if(e._pc!==this)throw new DOMException("Sender was not created by this connection.","InvalidAccessError");this._streams=this._streams||{},Object.keys(this._streams).forEach(n=>{this._streams[n].getTracks().find(t=>e.track===t)&&(t=this._streams[n])}),t&&(1===t.getTracks().length?this.removeStream(this._reverseStreams[t.id]):t.removeTrack(e.track),this.dispatchEvent(new Event("negotiationneeded")))}}function P(e,t){!e.RTCPeerConnection&&e.webkitRTCPeerConnection&&(e.RTCPeerConnection=e.webkitRTCPeerConnection),e.RTCPeerConnection&&t.version<53&&["setLocalDescription","setRemoteDescription","addIceCandidate"].forEach(function(t){let n=e.RTCPeerConnection.prototype[t];e.RTCPeerConnection.prototype[t]=({[t](){return arguments[0]=new("addIceCandidate"===t?e.RTCIceCandidate:e.RTCSessionDescription)(arguments[0]),n.apply(this,arguments)}})[t]})}function w(e,t){l(e,"negotiationneeded",e=>{let n=e.target;if(!(t.version<72)&&(!n.getConfiguration||"plan-b"!==n.getConfiguration().sdpSemantics)||"stable"===n.signalingState)return e})}"use strict";e(y,"shimMediaStream",()=>v),e(y,"shimOnTrack",()=>b),e(y,"shimGetSendersWithDtmf",()=>T),e(y,"shimSenderReceiverGetStats",()=>S),e(y,"shimAddTrackRemoveTrackWithNative",()=>k),e(y,"shimAddTrackRemoveTrack",()=>R),e(y,"shimPeerConnection",()=>P),e(y,"fixNegotiationNeeded",()=>w),e(y,"shimGetUserMedia",()=>C);var E={};function x(e,t){let n=e&&e.navigator,r=e&&e.MediaStreamTrack;if(n.getUserMedia=function(e,t,r){m("navigator.getUserMedia","navigator.mediaDevices.getUserMedia"),n.mediaDevices.getUserMedia(e).then(t,r)},!(t.version>55&&"autoGainControl"in n.mediaDevices.getSupportedConstraints())){let e=function(e,t,n){t in e&&!(n in e)&&(e[n]=e[t],delete e[t])},t=n.mediaDevices.getUserMedia.bind(n.mediaDevices);if(n.mediaDevices.getUserMedia=function(n){return"object"==typeof n&&"object"==typeof n.audio&&(e((n=JSON.parse(JSON.stringify(n))).audio,"autoGainControl","mozAutoGainControl"),e(n.audio,"noiseSuppression","mozNoiseSuppression")),t(n)},r&&r.prototype.getSettings){let t=r.prototype.getSettings;r.prototype.getSettings=function(){let n=t.apply(this,arguments);return e(n,"mozAutoGainControl","autoGainControl"),e(n,"mozNoiseSuppression","noiseSuppression"),n}}if(r&&r.prototype.applyConstraints){let t=r.prototype.applyConstraints;r.prototype.applyConstraints=function(n){return"audio"===this.kind&&"object"==typeof n&&(e(n=JSON.parse(JSON.stringify(n)),"autoGainControl","mozAutoGainControl"),e(n,"noiseSuppression","mozNoiseSuppression")),t.apply(this,[n])}}}}"use strict";function D(e,t){e.navigator.mediaDevices&&"getDisplayMedia"in e.navigator.mediaDevices||e.navigator.mediaDevices&&(e.navigator.mediaDevices.getDisplayMedia=function(n){if(!(n&&n.video)){let e=new DOMException("getDisplayMedia without video constraints is undefined");return e.name="NotFoundError",e.code=8,Promise.reject(e)}return!0===n.video?n.video={mediaSource:t}:n.video.mediaSource=t,e.navigator.mediaDevices.getUserMedia(n)})}"use strict";function I(e){"object"==typeof e&&e.RTCTrackEvent&&"receiver"in e.RTCTrackEvent.prototype&&!("transceiver"in e.RTCTrackEvent.prototype)&&Object.defineProperty(e.RTCTrackEvent.prototype,"transceiver",{get(){return{receiver:this.receiver}}})}function M(e,t){if("object"!=typeof e||!(e.RTCPeerConnection||e.mozRTCPeerConnection))return;!e.RTCPeerConnection&&e.mozRTCPeerConnection&&(e.RTCPeerConnection=e.mozRTCPeerConnection),t.version<53&&["setLocalDescription","setRemoteDescription","addIceCandidate"].forEach(function(t){let n=e.RTCPeerConnection.prototype[t];e.RTCPeerConnection.prototype[t]=({[t](){return arguments[0]=new("addIceCandidate"===t?e.RTCIceCandidate:e.RTCSessionDescription)(arguments[0]),n.apply(this,arguments)}})[t]});let n={inboundrtp:"inbound-rtp",outboundrtp:"outbound-rtp",candidatepair:"candidate-pair",localcandidate:"local-candidate",remotecandidate:"remote-candidate"},r=e.RTCPeerConnection.prototype.getStats;e.RTCPeerConnection.prototype.getStats=function(){let[e,i,s]=arguments;return r.apply(this,[e||null]).then(e=>{if(t.version<53&&!i)try{e.forEach(e=>{e.type=n[e.type]||e.type})}catch(t){if("TypeError"!==t.name)throw t;e.forEach((t,r)=>{e.set(r,Object.assign({},t,{type:n[t.type]||t.type}))})}return e}).then(i,s)}}function O(e){if(!("object"==typeof e&&e.RTCPeerConnection&&e.RTCRtpSender)||e.RTCRtpSender&&"getStats"in e.RTCRtpSender.prototype)return;let t=e.RTCPeerConnection.prototype.getSenders;t&&(e.RTCPeerConnection.prototype.getSenders=function(){let e=t.apply(this,[]);return e.forEach(e=>e._pc=this),e});let n=e.RTCPeerConnection.prototype.addTrack;n&&(e.RTCPeerConnection.prototype.addTrack=function(){let e=n.apply(this,arguments);return e._pc=this,e}),e.RTCRtpSender.prototype.getStats=function(){return this.track?this._pc.getStats(this.track):Promise.resolve(new Map)}}function L(e){if(!("object"==typeof e&&e.RTCPeerConnection&&e.RTCRtpSender)||e.RTCRtpSender&&"getStats"in e.RTCRtpReceiver.prototype)return;let t=e.RTCPeerConnection.prototype.getReceivers;t&&(e.RTCPeerConnection.prototype.getReceivers=function(){let e=t.apply(this,[]);return e.forEach(e=>e._pc=this),e}),l(e,"track",e=>(e.receiver._pc=e.srcElement,e)),e.RTCRtpReceiver.prototype.getStats=function(){return this._pc.getStats(this.track)}}function A(e){!e.RTCPeerConnection||"removeStream"in e.RTCPeerConnection.prototype||(e.RTCPeerConnection.prototype.removeStream=function(e){m("removeStream","removeTrack"),this.getSenders().forEach(t=>{t.track&&e.getTracks().includes(t.track)&&this.removeTrack(t)})})}function j(e){e.DataChannel&&!e.RTCDataChannel&&(e.RTCDataChannel=e.DataChannel)}function B(e){if(!("object"==typeof e&&e.RTCPeerConnection))return;let t=e.RTCPeerConnection.prototype.addTransceiver;t&&(e.RTCPeerConnection.prototype.addTransceiver=function(){this.setParametersPromises=[];let e=arguments[1]&&arguments[1].sendEncodings;void 0===e&&(e=[]);let n=(e=[...e]).length>0;n&&e.forEach(e=>{if("rid"in e&&!/^[a-z0-9]{0,16}$/i.test(e.rid))throw TypeError("Invalid RID value provided.");if("scaleResolutionDownBy"in e&&!(parseFloat(e.scaleResolutionDownBy)>=1))throw RangeError("scale_resolution_down_by must be >= 1.0");if("maxFramerate"in e&&!(parseFloat(e.maxFramerate)>=0))throw RangeError("max_framerate must be >= 0.0")});let r=t.apply(this,arguments);if(n){let{sender:t}=r,n=t.getParameters();"encodings"in n&&(1!==n.encodings.length||0!==Object.keys(n.encodings[0]).length)||(n.encodings=e,t.sendEncodings=e,this.setParametersPromises.push(t.setParameters(n).then(()=>{delete t.sendEncodings}).catch(()=>{delete t.sendEncodings})))}return r})}function U(e){if(!("object"==typeof e&&e.RTCRtpSender))return;let t=e.RTCRtpSender.prototype.getParameters;t&&(e.RTCRtpSender.prototype.getParameters=function(){let e=t.apply(this,arguments);return"encodings"in e||(e.encodings=[].concat(this.sendEncodings||[{}])),e})}function F(e){if(!("object"==typeof e&&e.RTCPeerConnection))return;let t=e.RTCPeerConnection.prototype.createOffer;e.RTCPeerConnection.prototype.createOffer=function(){return this.setParametersPromises&&this.setParametersPromises.length?Promise.all(this.setParametersPromises).then(()=>t.apply(this,arguments)).finally(()=>{this.setParametersPromises=[]}):t.apply(this,arguments)}}function N(e){if(!("object"==typeof e&&e.RTCPeerConnection))return;let t=e.RTCPeerConnection.prototype.createAnswer;e.RTCPeerConnection.prototype.createAnswer=function(){return this.setParametersPromises&&this.setParametersPromises.length?Promise.all(this.setParametersPromises).then(()=>t.apply(this,arguments)).finally(()=>{this.setParametersPromises=[]}):t.apply(this,arguments)}}"use strict";e(E,"shimOnTrack",()=>I),e(E,"shimPeerConnection",()=>M),e(E,"shimSenderGetStats",()=>O),e(E,"shimReceiverGetStats",()=>L),e(E,"shimRemoveStream",()=>A),e(E,"shimRTCDataChannel",()=>j),e(E,"shimAddTransceiver",()=>B),e(E,"shimGetParameters",()=>U),e(E,"shimCreateOffer",()=>F),e(E,"shimCreateAnswer",()=>N),e(E,"shimGetUserMedia",()=>x),e(E,"shimGetDisplayMedia",()=>D);var z={};function $(e){if("object"==typeof e&&e.RTCPeerConnection){if("getLocalStreams"in e.RTCPeerConnection.prototype||(e.RTCPeerConnection.prototype.getLocalStreams=function(){return this._localStreams||(this._localStreams=[]),this._localStreams}),!("addStream"in e.RTCPeerConnection.prototype)){let t=e.RTCPeerConnection.prototype.addTrack;e.RTCPeerConnection.prototype.addStream=function(e){this._localStreams||(this._localStreams=[]),this._localStreams.includes(e)||this._localStreams.push(e),e.getAudioTracks().forEach(n=>t.call(this,n,e)),e.getVideoTracks().forEach(n=>t.call(this,n,e))},e.RTCPeerConnection.prototype.addTrack=function(e,...n){return n&&n.forEach(e=>{this._localStreams?this._localStreams.includes(e)||this._localStreams.push(e):this._localStreams=[e]}),t.apply(this,arguments)}}"removeStream"in e.RTCPeerConnection.prototype||(e.RTCPeerConnection.prototype.removeStream=function(e){this._localStreams||(this._localStreams=[]);let t=this._localStreams.indexOf(e);if(-1===t)return;this._localStreams.splice(t,1);let n=e.getTracks();this.getSenders().forEach(e=>{n.includes(e.track)&&this.removeTrack(e)})})}}function V(e){if("object"==typeof e&&e.RTCPeerConnection&&("getRemoteStreams"in e.RTCPeerConnection.prototype||(e.RTCPeerConnection.prototype.getRemoteStreams=function(){return this._remoteStreams?this._remoteStreams:[]}),!("onaddstream"in e.RTCPeerConnection.prototype))){Object.defineProperty(e.RTCPeerConnection.prototype,"onaddstream",{get(){return this._onaddstream},set(e){this._onaddstream&&(this.removeEventListener("addstream",this._onaddstream),this.removeEventListener("track",this._onaddstreampoly)),this.addEventListener("addstream",this._onaddstream=e),this.addEventListener("track",this._onaddstreampoly=e=>{e.streams.forEach(e=>{if(this._remoteStreams||(this._remoteStreams=[]),this._remoteStreams.includes(e))return;this._remoteStreams.push(e);let t=new Event("addstream");t.stream=e,this.dispatchEvent(t)})})}});let t=e.RTCPeerConnection.prototype.setRemoteDescription;e.RTCPeerConnection.prototype.setRemoteDescription=function(){let e=this;return this._onaddstreampoly||this.addEventListener("track",this._onaddstreampoly=function(t){t.streams.forEach(t=>{if(e._remoteStreams||(e._remoteStreams=[]),e._remoteStreams.indexOf(t)>=0)return;e._remoteStreams.push(t);let n=new Event("addstream");n.stream=t,e.dispatchEvent(n)})}),t.apply(e,arguments)}}}function G(e){if("object"!=typeof e||!e.RTCPeerConnection)return;let t=e.RTCPeerConnection.prototype,n=t.createOffer,r=t.createAnswer,i=t.setLocalDescription,s=t.setRemoteDescription,o=t.addIceCandidate;t.createOffer=function(e,t){let r=arguments.length>=2?arguments[2]:arguments[0],i=n.apply(this,[r]);return t?(i.then(e,t),Promise.resolve()):i},t.createAnswer=function(e,t){let n=arguments.length>=2?arguments[2]:arguments[0],i=r.apply(this,[n]);return t?(i.then(e,t),Promise.resolve()):i};let a=function(e,t,n){let r=i.apply(this,[e]);return n?(r.then(t,n),Promise.resolve()):r};t.setLocalDescription=a,t.setRemoteDescription=a=function(e,t,n){let r=s.apply(this,[e]);return n?(r.then(t,n),Promise.resolve()):r},t.addIceCandidate=function(e,t,n){let r=o.apply(this,[e]);return n?(r.then(t,n),Promise.resolve()):r}}function J(e){let t=e&&e.navigator;if(t.mediaDevices&&t.mediaDevices.getUserMedia){let e=t.mediaDevices,n=e.getUserMedia.bind(e);t.mediaDevices.getUserMedia=e=>n(W(e))}!t.getUserMedia&&t.mediaDevices&&t.mediaDevices.getUserMedia&&(t.getUserMedia=(function(e,n,r){t.mediaDevices.getUserMedia(e).then(n,r)}).bind(t))}function W(e){return e&&void 0!==e.video?Object.assign({},e,{video:function e(t){return _(t)?Object.keys(t).reduce(function(n,r){let i=_(t[r]),s=i?e(t[r]):t[r],o=i&&!Object.keys(s).length;return void 0===s||o?n:Object.assign(n,{[r]:s})},{}):t}(e.video)}):e}function Y(e){if(!e.RTCPeerConnection)return;let t=e.RTCPeerConnection;e.RTCPeerConnection=function(e,n){if(e&&e.iceServers){let t=[];for(let n=0;n<e.iceServers.length;n++){let r=e.iceServers[n];void 0===r.urls&&r.url?(m("RTCIceServer.url","RTCIceServer.urls"),(r=JSON.parse(JSON.stringify(r))).urls=r.url,delete r.url,t.push(r)):t.push(e.iceServers[n])}e.iceServers=t}return new t(e,n)},e.RTCPeerConnection.prototype=t.prototype,"generateCertificate"in t&&Object.defineProperty(e.RTCPeerConnection,"generateCertificate",{get:()=>t.generateCertificate})}function H(e){"object"==typeof e&&e.RTCTrackEvent&&"receiver"in e.RTCTrackEvent.prototype&&!("transceiver"in e.RTCTrackEvent.prototype)&&Object.defineProperty(e.RTCTrackEvent.prototype,"transceiver",{get(){return{receiver:this.receiver}}})}function K(e){let t=e.RTCPeerConnection.prototype.createOffer;e.RTCPeerConnection.prototype.createOffer=function(e){if(e){void 0!==e.offerToReceiveAudio&&(e.offerToReceiveAudio=!!e.offerToReceiveAudio);let t=this.getTransceivers().find(e=>"audio"===e.receiver.track.kind);!1===e.offerToReceiveAudio&&t?"sendrecv"===t.direction?t.setDirection?t.setDirection("sendonly"):t.direction="sendonly":"recvonly"===t.direction&&(t.setDirection?t.setDirection("inactive"):t.direction="inactive"):!0!==e.offerToReceiveAudio||t||this.addTransceiver("audio",{direction:"recvonly"}),void 0!==e.offerToReceiveVideo&&(e.offerToReceiveVideo=!!e.offerToReceiveVideo);let n=this.getTransceivers().find(e=>"video"===e.receiver.track.kind);!1===e.offerToReceiveVideo&&n?"sendrecv"===n.direction?n.setDirection?n.setDirection("sendonly"):n.direction="sendonly":"recvonly"===n.direction&&(n.setDirection?n.setDirection("inactive"):n.direction="inactive"):!0!==e.offerToReceiveVideo||n||this.addTransceiver("video",{direction:"recvonly"})}return t.apply(this,arguments)}}function X(e){"object"!=typeof e||e.AudioContext||(e.AudioContext=e.webkitAudioContext)}e(z,"shimLocalStreamsAPI",()=>$),e(z,"shimRemoteStreamsAPI",()=>V),e(z,"shimCallbacksAPI",()=>G),e(z,"shimGetUserMedia",()=>J),e(z,"shimConstraints",()=>W),e(z,"shimRTCIceServerUrls",()=>Y),e(z,"shimTrackEventTransceiver",()=>H),e(z,"shimCreateOfferLegacy",()=>K),e(z,"shimAudioContext",()=>X);var Q={};"use strict";e(Q,"shimRTCIceCandidate",()=>ee),e(Q,"shimRTCIceCandidateRelayProtocol",()=>et),e(Q,"shimMaxMessageSize",()=>en),e(Q,"shimSendThrowTypeError",()=>er),e(Q,"shimConnectionState",()=>ei),e(Q,"removeExtmapAllowMixed",()=>es),e(Q,"shimAddIceCandidateNullOrEmpty",()=>eo),e(Q,"shimParameterlessSetLocalDescription",()=>ea);var q={};"use strict";let Z={};function ee(e){if(!e.RTCIceCandidate||e.RTCIceCandidate&&"foundation"in e.RTCIceCandidate.prototype)return;let n=e.RTCIceCandidate;e.RTCIceCandidate=function(e){if("object"==typeof e&&e.candidate&&0===e.candidate.indexOf("a=")&&((e=JSON.parse(JSON.stringify(e))).candidate=e.candidate.substring(2)),e.candidate&&e.candidate.length){let r=new n(e),i=t(q).parseCandidate(e.candidate);for(let e in i)e in r||Object.defineProperty(r,e,{value:i[e]});return r.toJSON=function(){return{candidate:r.candidate,sdpMid:r.sdpMid,sdpMLineIndex:r.sdpMLineIndex,usernameFragment:r.usernameFragment}},r}return new n(e)},e.RTCIceCandidate.prototype=n.prototype,l(e,"icecandidate",t=>(t.candidate&&Object.defineProperty(t,"candidate",{value:new e.RTCIceCandidate(t.candidate),writable:"false"}),t))}function et(e){!e.RTCIceCandidate||e.RTCIceCandidate&&"relayProtocol"in e.RTCIceCandidate.prototype||l(e,"icecandidate",e=>{if(e.candidate){let n=t(q).parseCandidate(e.candidate.candidate);"relay"===n.type&&(e.candidate.relayProtocol=({0:"tls",1:"tcp",2:"udp"})[n.priority>>24])}return e})}function en(e,n){if(!e.RTCPeerConnection)return;"sctp"in e.RTCPeerConnection.prototype||Object.defineProperty(e.RTCPeerConnection.prototype,"sctp",{get(){return void 0===this._sctp?null:this._sctp}});let r=function(e){if(!e||!e.sdp)return!1;let n=t(q).splitSections(e.sdp);return n.shift(),n.some(e=>{let n=t(q).parseMLine(e);return n&&"application"===n.kind&&-1!==n.protocol.indexOf("SCTP")})},i=function(e){let t=e.sdp.match(/mozilla...THIS_IS_SDPARTA-(\d+)/);if(null===t||t.length<2)return -1;let n=parseInt(t[1],10);return n!=n?-1:n},s=function(e){let t=65536;return"firefox"===n.browser&&(t=n.version<57?-1===e?16384:0x7ffffff5:n.version<60?57===n.version?65535:65536:0x7ffffff5),t},o=function(e,r){let i=65536;"firefox"===n.browser&&57===n.version&&(i=65535);let s=t(q).matchPrefix(e.sdp,"a=max-message-size:");return s.length>0?i=parseInt(s[0].substring(19),10):"firefox"===n.browser&&-1!==r&&(i=0x7ffffff5),i},a=e.RTCPeerConnection.prototype.setRemoteDescription;e.RTCPeerConnection.prototype.setRemoteDescription=function(){if(this._sctp=null,"chrome"===n.browser&&n.version>=76){let{sdpSemantics:e}=this.getConfiguration();"plan-b"===e&&Object.defineProperty(this,"sctp",{get(){return void 0===this._sctp?null:this._sctp},enumerable:!0,configurable:!0})}if(r(arguments[0])){let e,t=i(arguments[0]),n=s(t),r=o(arguments[0],t);e=0===n&&0===r?Number.POSITIVE_INFINITY:0===n||0===r?Math.max(n,r):Math.min(n,r);let a={};Object.defineProperty(a,"maxMessageSize",{get:()=>e}),this._sctp=a}return a.apply(this,arguments)}}function er(e){if(!(e.RTCPeerConnection&&"createDataChannel"in e.RTCPeerConnection.prototype))return;function t(e,t){let n=e.send;e.send=function(){let r=arguments[0],i=r.length||r.size||r.byteLength;if("open"===e.readyState&&t.sctp&&i>t.sctp.maxMessageSize)throw TypeError("Message too large (can send a maximum of "+t.sctp.maxMessageSize+" bytes)");return n.apply(e,arguments)}}let n=e.RTCPeerConnection.prototype.createDataChannel;e.RTCPeerConnection.prototype.createDataChannel=function(){let e=n.apply(this,arguments);return t(e,this),e},l(e,"datachannel",e=>(t(e.channel,e.target),e))}function ei(e){if(!e.RTCPeerConnection||"connectionState"in e.RTCPeerConnection.prototype)return;let t=e.RTCPeerConnection.prototype;Object.defineProperty(t,"connectionState",{get(){return({completed:"connected",checking:"connecting"})[this.iceConnectionState]||this.iceConnectionState},enumerable:!0,configurable:!0}),Object.defineProperty(t,"onconnectionstatechange",{get(){return this._onconnectionstatechange||null},set(e){this._onconnectionstatechange&&(this.removeEventListener("connectionstatechange",this._onconnectionstatechange),delete this._onconnectionstatechange),e&&this.addEventListener("connectionstatechange",this._onconnectionstatechange=e)},enumerable:!0,configurable:!0}),["setLocalDescription","setRemoteDescription"].forEach(e=>{let n=t[e];t[e]=function(){return this._connectionstatechangepoly||(this._connectionstatechangepoly=e=>{let t=e.target;if(t._lastConnectionState!==t.connectionState){t._lastConnectionState=t.connectionState;let n=new Event("connectionstatechange",e);t.dispatchEvent(n)}return e},this.addEventListener("iceconnectionstatechange",this._connectionstatechangepoly)),n.apply(this,arguments)}})}function es(e,t){if(!e.RTCPeerConnection||"chrome"===t.browser&&t.version>=71||"safari"===t.browser&&t.version>=605)return;let n=e.RTCPeerConnection.prototype.setRemoteDescription;e.RTCPeerConnection.prototype.setRemoteDescription=function(t){if(t&&t.sdp&&-1!==t.sdp.indexOf("\na=extmap-allow-mixed")){let n=t.sdp.split("\n").filter(e=>"a=extmap-allow-mixed"!==e.trim()).join("\n");e.RTCSessionDescription&&t instanceof e.RTCSessionDescription?arguments[0]=new e.RTCSessionDescription({type:t.type,sdp:n}):t.sdp=n}return n.apply(this,arguments)}}function eo(e,t){if(!(e.RTCPeerConnection&&e.RTCPeerConnection.prototype))return;let n=e.RTCPeerConnection.prototype.addIceCandidate;n&&0!==n.length&&(e.RTCPeerConnection.prototype.addIceCandidate=function(){return arguments[0]?("chrome"===t.browser&&t.version<78||"firefox"===t.browser&&t.version<68||"safari"===t.browser)&&arguments[0]&&""===arguments[0].candidate?Promise.resolve():n.apply(this,arguments):(arguments[1]&&arguments[1].apply(null),Promise.resolve())})}function ea(e,t){if(!(e.RTCPeerConnection&&e.RTCPeerConnection.prototype))return;let n=e.RTCPeerConnection.prototype.setLocalDescription;n&&0!==n.length&&(e.RTCPeerConnection.prototype.setLocalDescription=function(){let e=arguments[0]||{};if("object"!=typeof e||e.type&&e.sdp)return n.apply(this,arguments);if(!(e={type:e.type,sdp:e.sdp}).type)switch(this.signalingState){case"stable":case"have-local-offer":case"have-remote-pranswer":e.type="offer";break;default:e.type="answer"}return e.sdp||"offer"!==e.type&&"answer"!==e.type?n.apply(this,[e]):("offer"===e.type?this.createOffer:this.createAnswer).apply(this).then(e=>n.apply(this,[e]))})}"use strict";Z.generateIdentifier=function(){return Math.random().toString(36).substring(2,12)},Z.localCName=Z.generateIdentifier(),Z.splitLines=function(e){return e.trim().split("\n").map(e=>e.trim())},Z.splitSections=function(e){return e.split("\nm=").map((e,t)=>(t>0?"m="+e:e).trim()+"\r\n")},Z.getDescription=function(e){let t=Z.splitSections(e);return t&&t[0]},Z.getMediaSections=function(e){let t=Z.splitSections(e);return t.shift(),t},Z.matchPrefix=function(e,t){return Z.splitLines(e).filter(e=>0===e.indexOf(t))},Z.parseCandidate=function(e){let t,n={foundation:(t=0===e.indexOf("a=candidate:")?e.substring(12).split(" "):e.substring(10).split(" "))[0],component:{1:"rtp",2:"rtcp"}[t[1]]||t[1],protocol:t[2].toLowerCase(),priority:parseInt(t[3],10),ip:t[4],address:t[4],port:parseInt(t[5],10),type:t[7]};for(let e=8;e<t.length;e+=2)switch(t[e]){case"raddr":n.relatedAddress=t[e+1];break;case"rport":n.relatedPort=parseInt(t[e+1],10);break;case"tcptype":n.tcpType=t[e+1];break;case"ufrag":n.ufrag=t[e+1],n.usernameFragment=t[e+1];break;default:void 0===n[t[e]]&&(n[t[e]]=t[e+1])}return n},Z.writeCandidate=function(e){let t=[];t.push(e.foundation);let n=e.component;"rtp"===n?t.push(1):"rtcp"===n?t.push(2):t.push(n),t.push(e.protocol.toUpperCase()),t.push(e.priority),t.push(e.address||e.ip),t.push(e.port);let r=e.type;return t.push("typ"),t.push(r),"host"!==r&&e.relatedAddress&&e.relatedPort&&(t.push("raddr"),t.push(e.relatedAddress),t.push("rport"),t.push(e.relatedPort)),e.tcpType&&"tcp"===e.protocol.toLowerCase()&&(t.push("tcptype"),t.push(e.tcpType)),(e.usernameFragment||e.ufrag)&&(t.push("ufrag"),t.push(e.usernameFragment||e.ufrag)),"candidate:"+t.join(" ")},Z.parseIceOptions=function(e){return e.substring(14).split(" ")},Z.parseRtpMap=function(e){let t=e.substring(9).split(" "),n={payloadType:parseInt(t.shift(),10)};return n.name=(t=t[0].split("/"))[0],n.clockRate=parseInt(t[1],10),n.channels=3===t.length?parseInt(t[2],10):1,n.numChannels=n.channels,n},Z.writeRtpMap=function(e){let t=e.payloadType;void 0!==e.preferredPayloadType&&(t=e.preferredPayloadType);let n=e.channels||e.numChannels||1;return"a=rtpmap:"+t+" "+e.name+"/"+e.clockRate+(1!==n?"/"+n:"")+"\r\n"},Z.parseExtmap=function(e){let t=e.substring(9).split(" ");return{id:parseInt(t[0],10),direction:t[0].indexOf("/")>0?t[0].split("/")[1]:"sendrecv",uri:t[1],attributes:t.slice(2).join(" ")}},Z.writeExtmap=function(e){return"a=extmap:"+(e.id||e.preferredId)+(e.direction&&"sendrecv"!==e.direction?"/"+e.direction:"")+" "+e.uri+(e.attributes?" "+e.attributes:"")+"\r\n"},Z.parseFmtp=function(e){let t,n={},r=e.substring(e.indexOf(" ")+1).split(";");for(let e=0;e<r.length;e++)n[(t=r[e].trim().split("="))[0].trim()]=t[1];return n},Z.writeFmtp=function(e){let t="",n=e.payloadType;if(void 0!==e.preferredPayloadType&&(n=e.preferredPayloadType),e.parameters&&Object.keys(e.parameters).length){let r=[];Object.keys(e.parameters).forEach(t=>{void 0!==e.parameters[t]?r.push(t+"="+e.parameters[t]):r.push(t)}),t+="a=fmtp:"+n+" "+r.join(";")+"\r\n"}return t},Z.parseRtcpFb=function(e){let t=e.substring(e.indexOf(" ")+1).split(" ");return{type:t.shift(),parameter:t.join(" ")}},Z.writeRtcpFb=function(e){let t="",n=e.payloadType;return void 0!==e.preferredPayloadType&&(n=e.preferredPayloadType),e.rtcpFeedback&&e.rtcpFeedback.length&&e.rtcpFeedback.forEach(e=>{t+="a=rtcp-fb:"+n+" "+e.type+(e.parameter&&e.parameter.length?" "+e.parameter:"")+"\r\n"}),t},Z.parseSsrcMedia=function(e){let t=e.indexOf(" "),n={ssrc:parseInt(e.substring(7,t),10)},r=e.indexOf(":",t);return r>-1?(n.attribute=e.substring(t+1,r),n.value=e.substring(r+1)):n.attribute=e.substring(t+1),n},Z.parseSsrcGroup=function(e){let t=e.substring(13).split(" ");return{semantics:t.shift(),ssrcs:t.map(e=>parseInt(e,10))}},Z.getMid=function(e){let t=Z.matchPrefix(e,"a=mid:")[0];if(t)return t.substring(6)},Z.parseFingerprint=function(e){let t=e.substring(14).split(" ");return{algorithm:t[0].toLowerCase(),value:t[1].toUpperCase()}},Z.getDtlsParameters=function(e,t){return{role:"auto",fingerprints:Z.matchPrefix(e+t,"a=fingerprint:").map(Z.parseFingerprint)}},Z.writeDtlsParameters=function(e,t){let n="a=setup:"+t+"\r\n";return e.fingerprints.forEach(e=>{n+="a=fingerprint:"+e.algorithm+" "+e.value+"\r\n"}),n},Z.parseCryptoLine=function(e){let t=e.substring(9).split(" ");return{tag:parseInt(t[0],10),cryptoSuite:t[1],keyParams:t[2],sessionParams:t.slice(3)}},Z.writeCryptoLine=function(e){return"a=crypto:"+e.tag+" "+e.cryptoSuite+" "+("object"==typeof e.keyParams?Z.writeCryptoKeyParams(e.keyParams):e.keyParams)+(e.sessionParams?" "+e.sessionParams.join(" "):"")+"\r\n"},Z.parseCryptoKeyParams=function(e){if(0!==e.indexOf("inline:"))return null;let t=e.substring(7).split("|");return{keyMethod:"inline",keySalt:t[0],lifeTime:t[1],mkiValue:t[2]?t[2].split(":")[0]:void 0,mkiLength:t[2]?t[2].split(":")[1]:void 0}},Z.writeCryptoKeyParams=function(e){return e.keyMethod+":"+e.keySalt+(e.lifeTime?"|"+e.lifeTime:"")+(e.mkiValue&&e.mkiLength?"|"+e.mkiValue+":"+e.mkiLength:"")},Z.getCryptoParameters=function(e,t){return Z.matchPrefix(e+t,"a=crypto:").map(Z.parseCryptoLine)},Z.getIceParameters=function(e,t){let n=Z.matchPrefix(e+t,"a=ice-ufrag:")[0],r=Z.matchPrefix(e+t,"a=ice-pwd:")[0];return n&&r?{usernameFragment:n.substring(12),password:r.substring(10)}:null},Z.writeIceParameters=function(e){let t="a=ice-ufrag:"+e.usernameFragment+"\r\na=ice-pwd:"+e.password+"\r\n";return e.iceLite&&(t+="a=ice-lite\r\n"),t},Z.parseRtpParameters=function(e){let t={codecs:[],headerExtensions:[],fecMechanisms:[],rtcp:[]},n=Z.splitLines(e)[0].split(" ");t.profile=n[2];for(let r=3;r<n.length;r++){let i=n[r],s=Z.matchPrefix(e,"a=rtpmap:"+i+" ")[0];if(s){let n=Z.parseRtpMap(s),r=Z.matchPrefix(e,"a=fmtp:"+i+" ");switch(n.parameters=r.length?Z.parseFmtp(r[0]):{},n.rtcpFeedback=Z.matchPrefix(e,"a=rtcp-fb:"+i+" ").map(Z.parseRtcpFb),t.codecs.push(n),n.name.toUpperCase()){case"RED":case"ULPFEC":t.fecMechanisms.push(n.name.toUpperCase())}}}Z.matchPrefix(e,"a=extmap:").forEach(e=>{t.headerExtensions.push(Z.parseExtmap(e))});let r=Z.matchPrefix(e,"a=rtcp-fb:* ").map(Z.parseRtcpFb);return t.codecs.forEach(e=>{r.forEach(t=>{e.rtcpFeedback.find(e=>e.type===t.type&&e.parameter===t.parameter)||e.rtcpFeedback.push(t)})}),t},Z.writeRtpDescription=function(e,t){let n="";n+="m="+e+" ",n+=t.codecs.length>0?"9":"0",n+=" "+(t.profile||"UDP/TLS/RTP/SAVPF")+" ",n+=t.codecs.map(e=>void 0!==e.preferredPayloadType?e.preferredPayloadType:e.payloadType).join(" ")+"\r\n",n+="c=IN IP4 0.0.0.0\r\n",n+="a=rtcp:9 IN IP4 0.0.0.0\r\n",t.codecs.forEach(e=>{n+=Z.writeRtpMap(e),n+=Z.writeFmtp(e),n+=Z.writeRtcpFb(e)});let r=0;return t.codecs.forEach(e=>{e.maxptime>r&&(r=e.maxptime)}),r>0&&(n+="a=maxptime:"+r+"\r\n"),t.headerExtensions&&t.headerExtensions.forEach(e=>{n+=Z.writeExtmap(e)}),n},Z.parseRtpEncodingParameters=function(e){let t,n=[],r=Z.parseRtpParameters(e),i=-1!==r.fecMechanisms.indexOf("RED"),s=-1!==r.fecMechanisms.indexOf("ULPFEC"),o=Z.matchPrefix(e,"a=ssrc:").map(e=>Z.parseSsrcMedia(e)).filter(e=>"cname"===e.attribute),a=o.length>0&&o[0].ssrc,c=Z.matchPrefix(e,"a=ssrc-group:FID").map(e=>e.substring(17).split(" ").map(e=>parseInt(e,10)));c.length>0&&c[0].length>1&&c[0][0]===a&&(t=c[0][1]),r.codecs.forEach(e=>{if("RTX"===e.name.toUpperCase()&&e.parameters.apt){let r={ssrc:a,codecPayloadType:parseInt(e.parameters.apt,10)};a&&t&&(r.rtx={ssrc:t}),n.push(r),i&&((r=JSON.parse(JSON.stringify(r))).fec={ssrc:a,mechanism:s?"red+ulpfec":"red"},n.push(r))}}),0===n.length&&a&&n.push({ssrc:a});let p=Z.matchPrefix(e,"b=");return p.length&&(p=0===p[0].indexOf("b=TIAS:")?parseInt(p[0].substring(7),10):0===p[0].indexOf("b=AS:")?950*parseInt(p[0].substring(5),10)-16e3:void 0,n.forEach(e=>{e.maxBitrate=p})),n},Z.parseRtcpParameters=function(e){let t={},n=Z.matchPrefix(e,"a=ssrc:").map(e=>Z.parseSsrcMedia(e)).filter(e=>"cname"===e.attribute)[0];n&&(t.cname=n.value,t.ssrc=n.ssrc);let r=Z.matchPrefix(e,"a=rtcp-rsize");return t.reducedSize=r.length>0,t.compound=0===r.length,t.mux=Z.matchPrefix(e,"a=rtcp-mux").length>0,t},Z.writeRtcpParameters=function(e){let t="";return e.reducedSize&&(t+="a=rtcp-rsize\r\n"),e.mux&&(t+="a=rtcp-mux\r\n"),void 0!==e.ssrc&&e.cname&&(t+="a=ssrc:"+e.ssrc+" cname:"+e.cname+"\r\n"),t},Z.parseMsid=function(e){let t,n=Z.matchPrefix(e,"a=msid:");if(1===n.length)return{stream:(t=n[0].substring(7).split(" "))[0],track:t[1]};let r=Z.matchPrefix(e,"a=ssrc:").map(e=>Z.parseSsrcMedia(e)).filter(e=>"msid"===e.attribute);if(r.length>0)return{stream:(t=r[0].value.split(" "))[0],track:t[1]}},Z.parseSctpDescription=function(e){let t,n=Z.parseMLine(e),r=Z.matchPrefix(e,"a=max-message-size:");r.length>0&&(t=parseInt(r[0].substring(19),10)),isNaN(t)&&(t=65536);let i=Z.matchPrefix(e,"a=sctp-port:");if(i.length>0)return{port:parseInt(i[0].substring(12),10),protocol:n.fmt,maxMessageSize:t};let s=Z.matchPrefix(e,"a=sctpmap:");if(s.length>0){let e=s[0].substring(10).split(" ");return{port:parseInt(e[0],10),protocol:e[1],maxMessageSize:t}}},Z.writeSctpDescription=function(e,t){let n=[];return n="DTLS/SCTP"!==e.protocol?["m="+e.kind+" 9 "+e.protocol+" "+t.protocol+"\r\n","c=IN IP4 0.0.0.0\r\n","a=sctp-port:"+t.port+"\r\n"]:["m="+e.kind+" 9 "+e.protocol+" "+t.port+"\r\n","c=IN IP4 0.0.0.0\r\n","a=sctpmap:"+t.port+" "+t.protocol+" 65535\r\n"],void 0!==t.maxMessageSize&&n.push("a=max-message-size:"+t.maxMessageSize+"\r\n"),n.join("")},Z.generateSessionId=function(){return Math.random().toString().substr(2,22)},Z.writeSessionBoilerplate=function(e,t,n){return"v=0\r\no="+(n||"thisisadapterortc")+" "+(e||Z.generateSessionId())+" "+(void 0!==t?t:2)+" IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"},Z.getDirection=function(e,t){let n=Z.splitLines(e);for(let e=0;e<n.length;e++)switch(n[e]){case"a=sendrecv":case"a=sendonly":case"a=recvonly":case"a=inactive":return n[e].substring(2)}return t?Z.getDirection(t):"sendrecv"},Z.getKind=function(e){return Z.splitLines(e)[0].split(" ")[0].substring(2)},Z.isRejected=function(e){return"0"===e.split(" ",2)[1]},Z.parseMLine=function(e){let t=Z.splitLines(e)[0].substring(2).split(" ");return{kind:t[0],port:parseInt(t[1],10),protocol:t[2],fmt:t.slice(3).join(" ")}},Z.parseOLine=function(e){let t=Z.matchPrefix(e,"o=")[0].substring(2).split(" ");return{username:t[0],sessionId:t[1],sessionVersion:parseInt(t[2],10),netType:t[3],addressType:t[4],address:t[5]}},Z.isValidSDP=function(e){if("string"!=typeof e||0===e.length)return!1;let t=Z.splitLines(e);for(let e=0;e<t.length;e++)if(t[e].length<2||"="!==t[e].charAt(1))return!1;return!0},q=Z;let ec=function({window:e}={},t={shimChrome:!0,shimFirefox:!0,shimSafari:!0}){let n=function(e){let t={browser:null,version:null};if(void 0===e||!e.navigator||!e.navigator.userAgent)return t.browser="Not a browser.",t;let{navigator:n}=e;if(n.userAgentData&&n.userAgentData.brands){let e=n.userAgentData.brands.find(e=>"Chromium"===e.brand);if(e)return{browser:"chrome",version:parseInt(e.version,10)}}return n.mozGetUserMedia?(t.browser="firefox",t.version=d(n.userAgent,/Firefox\/(\d+)\./,1)):n.webkitGetUserMedia||!1===e.isSecureContext&&e.webkitRTCPeerConnection?(t.browser="chrome",t.version=d(n.userAgent,/Chrom(e|ium)\/(\d+)\./,2)):e.RTCPeerConnection&&n.userAgent.match(/AppleWebKit\/(\d+)\./)?(t.browser="safari",t.version=d(n.userAgent,/AppleWebKit\/(\d+)\./,1),t.supportsUnifiedPlan=e.RTCRtpTransceiver&&"currentDirection"in e.RTCRtpTransceiver.prototype):t.browser="Not a supported browser.",t}(e),r={browserDetails:n,commonShim:Q,extractVersion:d,disableLog:h,disableWarnings:u,sdp:q};switch(n.browser){case"chrome":if(!y||!y.shimPeerConnection||!t.shimChrome){f("Chrome shim is not included in this adapter release.");break}if(null===n.version){f("Chrome shim can not determine version, not shimming.");break}f("adapter.js shimming chrome."),r.browserShim=y,eo(e,n),ea(e,n),y.shimGetUserMedia(e,n),y.shimMediaStream(e,n),y.shimPeerConnection(e,n),y.shimOnTrack(e,n),y.shimAddTrackRemoveTrack(e,n),y.shimGetSendersWithDtmf(e,n),y.shimSenderReceiverGetStats(e,n),y.fixNegotiationNeeded(e,n),ee(e,n),et(e,n),ei(e,n),en(e,n),er(e,n),es(e,n);break;case"firefox":if(!E||!E.shimPeerConnection||!t.shimFirefox){f("Firefox shim is not included in this adapter release.");break}f("adapter.js shimming firefox."),r.browserShim=E,eo(e,n),ea(e,n),E.shimGetUserMedia(e,n),E.shimPeerConnection(e,n),E.shimOnTrack(e,n),E.shimRemoveStream(e,n),E.shimSenderGetStats(e,n),E.shimReceiverGetStats(e,n),E.shimRTCDataChannel(e,n),E.shimAddTransceiver(e,n),E.shimGetParameters(e,n),E.shimCreateOffer(e,n),E.shimCreateAnswer(e,n),ee(e,n),ei(e,n),en(e,n),er(e,n);break;case"safari":if(!z||!t.shimSafari){f("Safari shim is not included in this adapter release.");break}f("adapter.js shimming safari."),r.browserShim=z,eo(e,n),ea(e,n),z.shimRTCIceServerUrls(e,n),z.shimCreateOfferLegacy(e,n),z.shimCallbacksAPI(e,n),z.shimLocalStreamsAPI(e,n),z.shimRemoteStreamsAPI(e,n),z.shimTrackEventTransceiver(e,n),z.shimGetUserMedia(e,n),z.shimAudioContext(e,n),ee(e,n),et(e,n),en(e,n),er(e,n),es(e,n);break;default:f("Unsupported browser!")}return r}({window:"undefined"==typeof window?void 0:window}),ep=ec.default||ec,ed=new class{isWebRTCSupported(){return"undefined"!=typeof RTCPeerConnection}isBrowserSupported(){let e=this.getBrowser(),t=this.getVersion();return!!this.supportedBrowsers.includes(e)&&("chrome"===e?t>=this.minChromeVersion:"firefox"===e?t>=this.minFirefoxVersion:"safari"===e&&!this.isIOS&&t>=this.minSafariVersion)}getBrowser(){return ep.browserDetails.browser}getVersion(){return ep.browserDetails.version||0}isUnifiedPlanSupported(){let e,t=this.getBrowser(),n=ep.browserDetails.version||0;if("chrome"===t&&n<this.minChromeVersion)return!1;if("firefox"===t&&n>=this.minFirefoxVersion)return!0;if(!window.RTCRtpTransceiver||!("currentDirection"in RTCRtpTransceiver.prototype))return!1;let r=!1;try{(e=new RTCPeerConnection).addTransceiver("audio"),r=!0}catch(e){}finally{e&&e.close()}return r}toString(){return`Supports:
+    browser:${this.getBrowser()}
+    version:${this.getVersion()}
+    isIOS:${this.isIOS}
+    isWebRTCSupported:${this.isWebRTCSupported()}
+    isBrowserSupported:${this.isBrowserSupported()}
+    isUnifiedPlanSupported:${this.isUnifiedPlanSupported()}`}constructor(){this.isIOS="undefined"!=typeof navigator&&["iPad","iPhone","iPod"].includes(navigator.platform),this.supportedBrowsers=["firefox","chrome","safari"],this.minFirefoxVersion=59,this.minChromeVersion=72,this.minSafariVersion=605}},el=e=>!e||/^[A-Za-z0-9]+(?:[ _-][A-Za-z0-9]+)*$/.test(e),eh=()=>Math.random().toString(36).slice(2),eu={iceServers:[{urls:"stun:stun.l.google.com:19302"},{urls:["turn:eu-0.turn.peerjs.com:3478","turn:us-0.turn.peerjs.com:3478"],username:"peerjs",credential:"peerjsp"}],sdpSemantics:"unified-plan"},ef=new class extends n{noop(){}blobToArrayBuffer(e,t){let n=new FileReader;return n.onload=function(e){e.target&&t(e.target.result)},n.readAsArrayBuffer(e),n}binaryStringToArrayBuffer(e){let t=new Uint8Array(e.length);for(let n=0;n<e.length;n++)t[n]=255&e.charCodeAt(n);return t.buffer}isSecure(){return"https:"===location.protocol}constructor(...e){super(...e),this.CLOUD_HOST="0.peerjs.com",this.CLOUD_PORT=443,this.chunkedBrowsers={Chrome:1,chrome:1},this.defaultConfig=eu,this.browser=ed.getBrowser(),this.browserVersion=ed.getVersion(),this.pack=s,this.unpack=i,this.supports=function(){let e,t={browser:ed.isBrowserSupported(),webRTC:ed.isWebRTCSupported(),audioVideo:!1,data:!1,binaryBlob:!1,reliable:!1};if(!t.webRTC)return t;try{let n;e=new RTCPeerConnection(eu),t.audioVideo=!0;try{n=e.createDataChannel("_PEERJSTEST",{ordered:!0}),t.data=!0,t.reliable=!!n.ordered;try{n.binaryType="blob",t.binaryBlob=!ed.isIOS}catch(e){}}catch(e){}finally{n&&n.close()}}catch(e){}finally{e&&e.close()}return t}(),this.validateId=el,this.randomToken=eh}};"use strict";var em=new class{get logLevel(){return this._logLevel}set logLevel(e){this._logLevel=e}log(...e){this._logLevel>=3&&this._print(3,...e)}warn(...e){this._logLevel>=2&&this._print(2,...e)}error(...e){this._logLevel>=1&&this._print(1,...e)}setLogFunction(e){this._print=e}_print(e,...t){let n=["PeerJS: ",...t];for(let e in n)n[e]instanceof Error&&(n[e]="("+n[e].name+") "+n[e].message);e>=3?console.log(...n):e>=2?console.warn("WARNING",...n):e>=1&&console.error("ERROR",...n)}constructor(){this._logLevel=0}},e_={},eg=Object.prototype.hasOwnProperty,ey="~";function eC(){}function ev(e,t,n){this.fn=e,this.context=t,this.once=n||!1}function eb(e,t,n,r,i){if("function"!=typeof n)throw TypeError("The listener must be a function");var s=new ev(n,r||e,i),o=ey?ey+t:t;return e._events[o]?e._events[o].fn?e._events[o]=[e._events[o],s]:e._events[o].push(s):(e._events[o]=s,e._eventsCount++),e}function eT(e,t){0==--e._eventsCount?e._events=new eC:delete e._events[t]}function eS(){this._events=new eC,this._eventsCount=0}Object.create&&(eC.prototype=Object.create(null),new eC().__proto__||(ey=!1)),eS.prototype.eventNames=function(){var e,t,n=[];if(0===this._eventsCount)return n;for(t in e=this._events)eg.call(e,t)&&n.push(ey?t.slice(1):t);return Object.getOwnPropertySymbols?n.concat(Object.getOwnPropertySymbols(e)):n},eS.prototype.listeners=function(e){var t=ey?ey+e:e,n=this._events[t];if(!n)return[];if(n.fn)return[n.fn];for(var r=0,i=n.length,s=Array(i);r<i;r++)s[r]=n[r].fn;return s},eS.prototype.listenerCount=function(e){var t=ey?ey+e:e,n=this._events[t];return n?n.fn?1:n.length:0},eS.prototype.emit=function(e,t,n,r,i,s){var o=ey?ey+e:e;if(!this._events[o])return!1;var a,c,p=this._events[o],d=arguments.length;if(p.fn){switch(p.once&&this.removeListener(e,p.fn,void 0,!0),d){case 1:return p.fn.call(p.context),!0;case 2:return p.fn.call(p.context,t),!0;case 3:return p.fn.call(p.context,t,n),!0;case 4:return p.fn.call(p.context,t,n,r),!0;case 5:return p.fn.call(p.context,t,n,r,i),!0;case 6:return p.fn.call(p.context,t,n,r,i,s),!0}for(c=1,a=Array(d-1);c<d;c++)a[c-1]=arguments[c];p.fn.apply(p.context,a)}else{var l,h=p.length;for(c=0;c<h;c++)switch(p[c].once&&this.removeListener(e,p[c].fn,void 0,!0),d){case 1:p[c].fn.call(p[c].context);break;case 2:p[c].fn.call(p[c].context,t);break;case 3:p[c].fn.call(p[c].context,t,n);break;case 4:p[c].fn.call(p[c].context,t,n,r);break;default:if(!a)for(l=1,a=Array(d-1);l<d;l++)a[l-1]=arguments[l];p[c].fn.apply(p[c].context,a)}}return!0},eS.prototype.on=function(e,t,n){return eb(this,e,t,n,!1)},eS.prototype.once=function(e,t,n){return eb(this,e,t,n,!0)},eS.prototype.removeListener=function(e,t,n,r){var i=ey?ey+e:e;if(!this._events[i])return this;if(!t)return eT(this,i),this;var s=this._events[i];if(s.fn)s.fn!==t||r&&!s.once||n&&s.context!==n||eT(this,i);else{for(var o=0,a=[],c=s.length;o<c;o++)(s[o].fn!==t||r&&!s[o].once||n&&s[o].context!==n)&&a.push(s[o]);a.length?this._events[i]=1===a.length?a[0]:a:eT(this,i)}return this},eS.prototype.removeAllListeners=function(e){var t;return e?(t=ey?ey+e:e,this._events[t]&&eT(this,t)):(this._events=new eC,this._eventsCount=0),this},eS.prototype.off=eS.prototype.removeListener,eS.prototype.addListener=eS.prototype.on,eS.prefixed=ey,eS.EventEmitter=eS,e_=eS;var ek=function(e){return e.Data="data",e.Media="media",e}({}),eR=function(e){return e.BrowserIncompatible="browser-incompatible",e.Disconnected="disconnected",e.InvalidID="invalid-id",e.InvalidKey="invalid-key",e.Network="network",e.PeerUnavailable="peer-unavailable",e.SslUnavailable="ssl-unavailable",e.ServerError="server-error",e.SocketError="socket-error",e.SocketClosed="socket-closed",e.UnavailableID="unavailable-id",e.WebRTC="webrtc",e}({}),eP=function(e){return e.NegotiationFailed="negotiation-failed",e.ConnectionClosed="connection-closed",e}({}),ew=function(e){return e.NotOpenYet="not-open-yet",e.MessageToBig="message-too-big",e}({}),eE=function(e){return e.Binary="binary",e.BinaryUTF8="binary-utf8",e.JSON="json",e.None="raw",e}({}),ex=function(e){return e.Message="message",e.Disconnected="disconnected",e.Error="error",e.Close="close",e}({}),eD=function(e){return e.Heartbeat="HEARTBEAT",e.Candidate="CANDIDATE",e.Offer="OFFER",e.Answer="ANSWER",e.Open="OPEN",e.Error="ERROR",e.IdTaken="ID-TAKEN",e.InvalidKey="INVALID-KEY",e.Leave="LEAVE",e.Expire="EXPIRE",e}({});let eI="1.5.5";class eM extends e_.EventEmitter{start(e,t){this._id=e;let n=`${this._baseUrl}&id=${e}&token=${t}`;!this._socket&&this._disconnected&&(this._socket=new WebSocket(n+"&version="+eI),this._disconnected=!1,this._socket.onmessage=e=>{let t;try{t=JSON.parse(e.data),em.log("Server message received:",t)}catch(t){em.log("Invalid server message",e.data);return}this.emit(ex.Message,t)},this._socket.onclose=e=>{this._disconnected||(em.log("Socket closed.",e),this._cleanup(),this._disconnected=!0,this.emit(ex.Disconnected))},this._socket.onopen=()=>{this._disconnected||(this._sendQueuedMessages(),em.log("Socket open"),this._scheduleHeartbeat())})}_scheduleHeartbeat(){this._wsPingTimer=setTimeout(()=>{this._sendHeartbeat()},this.pingInterval)}_sendHeartbeat(){if(!this._wsOpen())return void em.log("Cannot send heartbeat, because socket closed");let e=JSON.stringify({type:eD.Heartbeat});this._socket.send(e),this._scheduleHeartbeat()}_wsOpen(){return!!this._socket&&1===this._socket.readyState}_sendQueuedMessages(){let e=[...this._messagesQueue];for(let t of(this._messagesQueue=[],e))this.send(t)}send(e){if(this._disconnected)return;if(!this._id)return void this._messagesQueue.push(e);if(!e.type)return void this.emit(ex.Error,"Invalid message");if(!this._wsOpen())return;let t=JSON.stringify(e);this._socket.send(t)}close(){this._disconnected||(this._cleanup(),this._disconnected=!0)}_cleanup(){this._socket&&(this._socket.onopen=this._socket.onmessage=this._socket.onclose=null,this._socket.close(),this._socket=void 0),clearTimeout(this._wsPingTimer)}constructor(e,t,n,r,i,s=5e3){super(),this.pingInterval=s,this._disconnected=!0,this._messagesQueue=[],this._baseUrl=(e?"wss://":"ws://")+t+":"+n+r+"peerjs?key="+i}}class eO{startConnection(e){let t=this._startPeerConnection();if(this.connection.peerConnection=t,this.connection.type===ek.Media&&e._stream&&this._addTracksToConnection(e._stream,t),e.originator){let n=this.connection,r={ordered:!!e.reliable},i=t.createDataChannel(n.label,r);n._initializeDataChannel(i),this._makeOffer()}else this.handleSDP("OFFER",e.sdp)}_startPeerConnection(){em.log("Creating RTCPeerConnection.");let e=new RTCPeerConnection(this.connection.provider.options.config);return this._setupListeners(e),e}_setupListeners(e){let t=this.connection.peer,n=this.connection.connectionId,r=this.connection.type,i=this.connection.provider;em.log("Listening for ICE candidates."),e.onicecandidate=e=>{e.candidate&&e.candidate.candidate&&(em.log(`Received ICE candidates for ${t}:`,e.candidate),i.socket.send({type:eD.Candidate,payload:{candidate:e.candidate,type:r,connectionId:n},dst:t}))},e.oniceconnectionstatechange=()=>{switch(e.iceConnectionState){case"failed":em.log("iceConnectionState is failed, closing connections to "+t),this.connection.emitError(eP.NegotiationFailed,"Negotiation of connection to "+t+" failed."),this.connection.close();break;case"closed":em.log("iceConnectionState is closed, closing connections to "+t),this.connection.emitError(eP.ConnectionClosed,"Connection to "+t+" closed."),this.connection.close();break;case"disconnected":em.log("iceConnectionState changed to disconnected on the connection with "+t);break;case"completed":e.onicecandidate=()=>{}}this.connection.emit("iceStateChanged",e.iceConnectionState)},em.log("Listening for data channel"),e.ondatachannel=e=>{em.log("Received data channel");let r=e.channel;i.getConnection(t,n)._initializeDataChannel(r)},em.log("Listening for remote stream"),e.ontrack=e=>{em.log("Received remote stream");let r=e.streams[0],s=i.getConnection(t,n);s.type===ek.Media&&this._addStreamToMediaConnection(r,s)}}cleanup(){em.log("Cleaning up PeerConnection to "+this.connection.peer);let e=this.connection.peerConnection;if(!e)return;this.connection.peerConnection=null,e.onicecandidate=e.oniceconnectionstatechange=e.ondatachannel=e.ontrack=()=>{};let t="closed"!==e.signalingState,n=!1,r=this.connection.dataChannel;r&&(n=!!r.readyState&&"closed"!==r.readyState),(t||n)&&e.close()}async _makeOffer(){let e=this.connection.peerConnection,t=this.connection.provider;try{let n=await e.createOffer(this.connection.options.constraints);em.log("Created offer."),this.connection.options.sdpTransform&&"function"==typeof this.connection.options.sdpTransform&&(n.sdp=this.connection.options.sdpTransform(n.sdp)||n.sdp);try{await e.setLocalDescription(n),em.log("Set localDescription:",n,`for:${this.connection.peer}`);let r={sdp:n,type:this.connection.type,connectionId:this.connection.connectionId,metadata:this.connection.metadata};if(this.connection.type===ek.Data){let e=this.connection;r={...r,label:e.label,reliable:e.reliable,serialization:e.serialization}}t.socket.send({type:eD.Offer,payload:r,dst:this.connection.peer})}catch(e){"OperationError: Failed to set local offer sdp: Called in wrong state: kHaveRemoteOffer"!=e&&(t.emitError(eR.WebRTC,e),em.log("Failed to setLocalDescription, ",e))}}catch(e){t.emitError(eR.WebRTC,e),em.log("Failed to createOffer, ",e)}}async _makeAnswer(){let e=this.connection.peerConnection,t=this.connection.provider;try{let n=await e.createAnswer();em.log("Created answer."),this.connection.options.sdpTransform&&"function"==typeof this.connection.options.sdpTransform&&(n.sdp=this.connection.options.sdpTransform(n.sdp)||n.sdp);try{await e.setLocalDescription(n),em.log("Set localDescription:",n,`for:${this.connection.peer}`),t.socket.send({type:eD.Answer,payload:{sdp:n,type:this.connection.type,connectionId:this.connection.connectionId},dst:this.connection.peer})}catch(e){t.emitError(eR.WebRTC,e),em.log("Failed to setLocalDescription, ",e)}}catch(e){t.emitError(eR.WebRTC,e),em.log("Failed to create answer, ",e)}}async handleSDP(e,t){t=new RTCSessionDescription(t);let n=this.connection.peerConnection,r=this.connection.provider;em.log("Setting remote description",t);try{await n.setRemoteDescription(t),em.log(`Set remoteDescription:${e} for:${this.connection.peer}`),"OFFER"===e&&await this._makeAnswer()}catch(e){r.emitError(eR.WebRTC,e),em.log("Failed to setRemoteDescription, ",e)}}async handleCandidate(e){em.log("handleCandidate:",e);try{await this.connection.peerConnection.addIceCandidate(e),em.log(`Added ICE candidate for:${this.connection.peer}`)}catch(e){this.connection.provider.emitError(eR.WebRTC,e),em.log("Failed to handleCandidate, ",e)}}_addTracksToConnection(e,t){if(em.log(`add tracks from stream ${e.id} to peer connection`),!t.addTrack)return em.error("Your browser does't support RTCPeerConnection#addTrack. Ignored.");e.getTracks().forEach(n=>{t.addTrack(n,e)})}_addStreamToMediaConnection(e,t){em.log(`add stream ${e.id} to media connection ${t.connectionId}`),t.addStream(e)}constructor(e){this.connection=e}}class eL extends e_.EventEmitter{emitError(e,t){em.error("Error:",t),this.emit("error",new eA(`${e}`,t))}}class eA extends Error{constructor(e,t){"string"==typeof t?super(t):(super(),Object.assign(this,t)),this.type=e}}class ej extends eL{get open(){return this._open}constructor(e,t,n){super(),this.peer=e,this.provider=t,this.options=n,this._open=!1,this.metadata=n.metadata}}class eB extends ej{get type(){return ek.Media}get localStream(){return this._localStream}get remoteStream(){return this._remoteStream}_initializeDataChannel(e){this.dataChannel=e,this.dataChannel.onopen=()=>{em.log(`DC#${this.connectionId} dc connection success`),this.emit("willCloseOnRemote")},this.dataChannel.onclose=()=>{em.log(`DC#${this.connectionId} dc closed for:`,this.peer),this.close()}}addStream(e){em.log("Receiving stream",e),this._remoteStream=e,super.emit("stream",e)}handleMessage(e){let t=e.type,n=e.payload;switch(e.type){case eD.Answer:this._negotiator.handleSDP(t,n.sdp),this._open=!0;break;case eD.Candidate:this._negotiator.handleCandidate(n.candidate);break;default:em.warn(`Unrecognized message type:${t} from peer:${this.peer}`)}}answer(e,t={}){if(this._localStream)return void em.warn("Local stream already exists on this MediaConnection. Are you answering a call twice?");for(let n of(this._localStream=e,t&&t.sdpTransform&&(this.options.sdpTransform=t.sdpTransform),this._negotiator.startConnection({...this.options._payload,_stream:e}),this.provider._getMessages(this.connectionId)))this.handleMessage(n);this._open=!0}close(){this._negotiator&&(this._negotiator.cleanup(),this._negotiator=null),this._localStream=null,this._remoteStream=null,this.provider&&(this.provider._removeConnection(this),this.provider=null),this.options&&this.options._stream&&(this.options._stream=null),this.open&&(this._open=!1,super.emit("close"))}constructor(e,t,n){super(e,t,n),this._localStream=this.options._stream,this.connectionId=this.options.connectionId||eB.ID_PREFIX+ef.randomToken(),this._negotiator=new eO(this),this._localStream&&this._negotiator.startConnection({_stream:this._localStream,originator:!0})}}eB.ID_PREFIX="mc_";class eU{_buildRequest(e){let t=this._options.secure?"https":"http",{host:n,port:r,path:i,key:s}=this._options,o=new URL(`${t}://${n}:${r}${i}${s}/${e}`);return o.searchParams.set("ts",`${Date.now()}${Math.random()}`),o.searchParams.set("version",eI),fetch(o.href,{referrerPolicy:this._options.referrerPolicy})}async retrieveId(){try{let e=await this._buildRequest("id");if(200!==e.status)throw Error(`Error. Status:${e.status}`);return e.text()}catch(t){em.error("Error retrieving ID",t);let e="";throw"/"===this._options.path&&this._options.host!==ef.CLOUD_HOST&&(e=" If you passed in a `path` to your self-hosted PeerServer, you'll also need to pass in that same path when creating a new Peer."),Error("Could not get an ID from the server."+e)}}async listAllPeers(){try{let e=await this._buildRequest("peers");if(200!==e.status){if(401===e.status){let e="";throw e=this._options.host===ef.CLOUD_HOST?"It looks like you're using the cloud server. You can email team@peerjs.com to enable peer listing for your API key.":"You need to enable `allow_discovery` on your self-hosted PeerServer to use this feature.",Error("It doesn't look like you have permission to list peers IDs. "+e)}throw Error(`Error. Status:${e.status}`)}return e.json()}catch(e){throw em.error("Error retrieving list peers",e),Error("Could not get list peers from the server."+e)}}constructor(e){this._options=e}}class eF extends ej{get type(){return ek.Data}_initializeDataChannel(e){this.dataChannel=e,this.dataChannel.onopen=()=>{em.log(`DC#${this.connectionId} dc connection success`),this._open=!0,this.emit("open")},this.dataChannel.onmessage=e=>{em.log(`DC#${this.connectionId} dc onmessage:`,e.data)},this.dataChannel.onclose=()=>{em.log(`DC#${this.connectionId} dc closed for:`,this.peer),this.close()}}close(e){if(e?.flush)return void this.send({__peerData:{type:"close"}});this._negotiator&&(this._negotiator.cleanup(),this._negotiator=null),this.provider&&(this.provider._removeConnection(this),this.provider=null),this.dataChannel&&(this.dataChannel.onopen=null,this.dataChannel.onmessage=null,this.dataChannel.onclose=null,this.dataChannel=null),this.open&&(this._open=!1,super.emit("close"))}send(e,t=!1){return this.open?this._send(e,t):void this.emitError(ew.NotOpenYet,"Connection is not open. You should listen for the `open` event before sending messages.")}async handleMessage(e){let t=e.payload;switch(e.type){case eD.Answer:await this._negotiator.handleSDP(e.type,t.sdp);break;case eD.Candidate:await this._negotiator.handleCandidate(t.candidate);break;default:em.warn("Unrecognized message type:",e.type,"from peer:",this.peer)}}constructor(e,t,n){super(e,t,n),this.connectionId=this.options.connectionId||eF.ID_PREFIX+eh(),this.label=this.options.label||this.connectionId,this.reliable=!!this.options.reliable,this._negotiator=new eO(this),this._negotiator.startConnection(this.options._payload||{originator:!0,reliable:this.reliable})}}eF.ID_PREFIX="dc_",eF.MAX_BUFFERED_AMOUNT=8388608;class eN extends eF{get bufferSize(){return this._bufferSize}_initializeDataChannel(e){super._initializeDataChannel(e),this.dataChannel.binaryType="arraybuffer",this.dataChannel.addEventListener("message",e=>this._handleDataMessage(e))}_bufferedSend(e){(this._buffering||!this._trySend(e))&&(this._buffer.push(e),this._bufferSize=this._buffer.length)}_trySend(e){if(!this.open)return!1;if(this.dataChannel.bufferedAmount>eF.MAX_BUFFERED_AMOUNT)return this._buffering=!0,setTimeout(()=>{this._buffering=!1,this._tryBuffer()},50),!1;try{this.dataChannel.send(e)}catch(e){return em.error(`DC#:${this.connectionId} Error when sending:`,e),this._buffering=!0,this.close(),!1}return!0}_tryBuffer(){if(!this.open||0===this._buffer.length)return;let e=this._buffer[0];this._trySend(e)&&(this._buffer.shift(),this._bufferSize=this._buffer.length,this._tryBuffer())}close(e){if(e?.flush)return void this.send({__peerData:{type:"close"}});this._buffer=[],this._bufferSize=0,super.close()}constructor(...e){super(...e),this._buffer=[],this._bufferSize=0,this._buffering=!1}}class ez extends eN{close(e){super.close(e),this._chunkedData={}}_handleDataMessage({data:e}){let t=i(e),n=t.__peerData;if(n)return"close"===n.type?void this.close():void this._handleChunk(t);this.emit("data",t)}_handleChunk(e){let t=e.__peerData,n=this._chunkedData[t]||{data:[],count:0,total:e.total};if(n.data[e.n]=new Uint8Array(e.data),n.count++,this._chunkedData[t]=n,n.total===n.count){delete this._chunkedData[t];let e=function(e){let t=0;for(let n of e)t+=n.byteLength;let n=new Uint8Array(t),r=0;for(let t of e)n.set(t,r),r+=t.byteLength;return n}(n.data);this._handleDataMessage({data:e})}}_send(e,t){let n=s(e);return n instanceof Promise?this._send_blob(n):!t&&n.byteLength>this.chunker.chunkedMTU?void this._sendChunks(n):void this._bufferedSend(n)}async _send_blob(e){let t=await e;if(t.byteLength>this.chunker.chunkedMTU)return void this._sendChunks(t);this._bufferedSend(t)}_sendChunks(e){let t=this.chunker.chunk(e);for(let e of(em.log(`DC#${this.connectionId} Try to send ${t.length} chunks...`),t))this.send(e,!0)}constructor(e,t,r){super(e,t,r),this.chunker=new n,this.serialization=eE.Binary,this._chunkedData={}}}class e$ extends eN{_handleDataMessage({data:e}){super.emit("data",e)}_send(e,t){this._bufferedSend(e)}constructor(...e){super(...e),this.serialization=eE.None}}class eV extends eN{_handleDataMessage({data:e}){let t=this.parse(this.decoder.decode(e)),n=t.__peerData;if(n&&"close"===n.type)return void this.close();this.emit("data",t)}_send(e,t){let n=this.encoder.encode(this.stringify(e));if(n.byteLength>=ef.chunkedMTU)return void this.emitError(ew.MessageToBig,"Message too big for JSON channel");this._bufferedSend(n)}constructor(...e){super(...e),this.serialization=eE.JSON,this.encoder=new TextEncoder,this.decoder=new TextDecoder,this.stringify=JSON.stringify,this.parse=JSON.parse}}class eG extends eL{get id(){return this._id}get options(){return this._options}get open(){return this._open}get socket(){return this._socket}get connections(){let e=Object.create(null);for(let[t,n]of this._connections)e[t]=n;return e}get destroyed(){return this._destroyed}get disconnected(){return this._disconnected}_createServerConnection(){let e=new eM(this._options.secure,this._options.host,this._options.port,this._options.path,this._options.key,this._options.pingInterval);return e.on(ex.Message,e=>{this._handleMessage(e)}),e.on(ex.Error,e=>{this._abort(eR.SocketError,e)}),e.on(ex.Disconnected,()=>{this.disconnected||(this.emitError(eR.Network,"Lost connection to server."),this.disconnect())}),e.on(ex.Close,()=>{this.disconnected||this._abort(eR.SocketClosed,"Underlying socket is already closed.")}),e}_initialize(e){this._id=e,this.socket.start(e,this._options.token)}_handleMessage(e){let t=e.type,n=e.payload,r=e.src;switch(t){case eD.Open:this._lastServerId=this.id,this._open=!0,this.emit("open",this.id);break;case eD.Error:this._abort(eR.ServerError,n.msg);break;case eD.IdTaken:this._abort(eR.UnavailableID,`ID "${this.id}" is taken`);break;case eD.InvalidKey:this._abort(eR.InvalidKey,`API KEY "${this._options.key}" is invalid`);break;case eD.Leave:em.log(`Received leave message from ${r}`),this._cleanupPeer(r),this._connections.delete(r);break;case eD.Expire:this.emitError(eR.PeerUnavailable,`Could not connect to peer ${r}`);break;case eD.Offer:{let e=n.connectionId,t=this.getConnection(r,e);if(t&&(t.close(),em.warn(`Offer received for existing Connection ID:${e}`)),n.type===ek.Media){let i=new eB(r,this,{connectionId:e,_payload:n,metadata:n.metadata});t=i,this._addConnection(r,t),this.emit("call",i)}else{if(n.type!==ek.Data)return void em.warn(`Received malformed connection type:${n.type}`);let i=new this._serializers[n.serialization](r,this,{connectionId:e,_payload:n,metadata:n.metadata,label:n.label,serialization:n.serialization,reliable:n.reliable});t=i,this._addConnection(r,t),this.emit("connection",i)}for(let n of this._getMessages(e))t.handleMessage(n);break}default:{if(!n)return void em.warn(`You received a malformed message from ${r} of type ${t}`);let i=n.connectionId,s=this.getConnection(r,i);s&&s.peerConnection?s.handleMessage(e):i?this._storeMessage(i,e):em.warn("You received an unrecognized message:",e)}}}_storeMessage(e,t){this._lostMessages.has(e)||this._lostMessages.set(e,[]),this._lostMessages.get(e).push(t)}_getMessages(e){let t=this._lostMessages.get(e);return t?(this._lostMessages.delete(e),t):[]}connect(e,t={}){if(t={serialization:"default",...t},this.disconnected){em.warn("You cannot connect to a new Peer because you called .disconnect() on this Peer and ended your connection with the server. You can create a new Peer to reconnect, or call reconnect on this peer if you believe its ID to still be available."),this.emitError(eR.Disconnected,"Cannot connect to new Peer after disconnecting from server.");return}let n=new this._serializers[t.serialization](e,this,t);return this._addConnection(e,n),n}call(e,t,n={}){if(this.disconnected){em.warn("You cannot connect to a new Peer because you called .disconnect() on this Peer and ended your connection with the server. You can create a new Peer to reconnect."),this.emitError(eR.Disconnected,"Cannot connect to new Peer after disconnecting from server.");return}if(!t)return void em.error("To call a peer, you must provide a stream from your browser's `getUserMedia`.");let r=new eB(e,this,{...n,_stream:t});return this._addConnection(e,r),r}_addConnection(e,t){em.log(`add connection ${t.type}:${t.connectionId} to peerId:${e}`),this._connections.has(e)||this._connections.set(e,[]),this._connections.get(e).push(t)}_removeConnection(e){let t=this._connections.get(e.peer);if(t){let n=t.indexOf(e);-1!==n&&t.splice(n,1)}this._lostMessages.delete(e.connectionId)}getConnection(e,t){let n=this._connections.get(e);if(!n)return null;for(let e of n)if(e.connectionId===t)return e;return null}_delayedAbort(e,t){setTimeout(()=>{this._abort(e,t)},0)}_abort(e,t){em.error("Aborting!"),this.emitError(e,t),this._lastServerId?this.disconnect():this.destroy()}destroy(){this.destroyed||(em.log(`Destroy peer with ID:${this.id}`),this.disconnect(),this._cleanup(),this._destroyed=!0,this.emit("close"))}_cleanup(){for(let e of this._connections.keys())this._cleanupPeer(e),this._connections.delete(e);this.socket.removeAllListeners()}_cleanupPeer(e){let t=this._connections.get(e);if(t)for(let e of t)e.close()}disconnect(){if(this.disconnected)return;let e=this.id;em.log(`Disconnect peer with ID:${e}`),this._disconnected=!0,this._open=!1,this.socket.close(),this._lastServerId=e,this._id=null,this.emit("disconnected",e)}reconnect(){if(this.disconnected&&!this.destroyed)em.log(`Attempting reconnection to server with ID ${this._lastServerId}`),this._disconnected=!1,this._initialize(this._lastServerId);else if(this.destroyed)throw Error("This peer cannot reconnect to the server. It has already been destroyed.");else if(this.disconnected||this.open)throw Error(`Peer ${this.id} cannot reconnect because it is not disconnected from the server!`);else em.error("In a hurry? We're still trying to make the initial connection!")}listAllPeers(e=e=>{}){this._api.listAllPeers().then(t=>e(t)).catch(e=>this._abort(eR.ServerError,e))}constructor(e,t){let n;if(super(),this._serializers={raw:e$,json:eV,binary:ez,"binary-utf8":ez,default:ez},this._id=null,this._lastServerId=null,this._destroyed=!1,this._disconnected=!1,this._open=!1,this._connections=new Map,this._lostMessages=new Map,e&&e.constructor==Object?t=e:e&&(n=e.toString()),t={debug:0,host:ef.CLOUD_HOST,port:ef.CLOUD_PORT,path:"/",key:eG.DEFAULT_KEY,token:ef.randomToken(),config:ef.defaultConfig,referrerPolicy:"strict-origin-when-cross-origin",serializers:{},...t},this._options=t,this._serializers={...this._serializers,...this.options.serializers},"/"===this._options.host&&(this._options.host=window.location.hostname),this._options.path&&("/"!==this._options.path[0]&&(this._options.path="/"+this._options.path),"/"!==this._options.path[this._options.path.length-1]&&(this._options.path+="/")),void 0===this._options.secure&&this._options.host!==ef.CLOUD_HOST?this._options.secure=ef.isSecure():this._options.host==ef.CLOUD_HOST&&(this._options.secure=!0),this._options.logFunction&&em.setLogFunction(this._options.logFunction),em.logLevel=this._options.debug||0,this._api=new eU(t),this._socket=this._createServerConnection(),!ef.supports.audioVideo&&!ef.supports.data)return void this._delayedAbort(eR.BrowserIncompatible,"The current browser does not support WebRTC");if(n&&!ef.validateId(n))return void this._delayedAbort(eR.InvalidID,`ID "${n}" is invalid`);n?this._initialize(n):this._api.retrieveId().then(e=>this._initialize(e)).catch(e=>this._abort(eR.ServerError,e))}}eG.DEFAULT_KEY="peerjs",window.peerjs={Peer:eG,util:ef},window.Peer=eG})();
+
+</script>
+<script>// Inselfunken – Spiellogik (läuft beim Host, reine Funktionen auf einem State-Objekt)
+const Game = (() => {
+  const RES = ['holz', 'lehm', 'wolle', 'getreide', 'erz'];
+  const RES_INFO = {
+    holz: { name: 'Holz', icon: '🪵' },
+    lehm: { name: 'Lehm', icon: '🧱' },
+    wolle: { name: 'Wolle', icon: '🐑' },
+    getreide: { name: 'Getreide', icon: '🌾' },
+    erz: { name: 'Erz', icon: '🪨' },
+  };
+  const TERRAIN = {
+    wald: { name: 'Wald', res: 'holz', color: '#2f6b34' },
+    huegel: { name: 'Lehmhügel', res: 'lehm', color: '#c0643a' },
+    weide: { name: 'Weide', res: 'wolle', color: '#8cc65a' },
+    feld: { name: 'Feld', res: 'getreide', color: '#e9c44c' },
+    gebirge: { name: 'Gebirge', res: 'erz', color: '#8a8f98' },
+    wueste: { name: 'Wüste', res: null, color: '#e3cf98' },
+  };
+  const COST = {
+    pfad: { holz: 1, lehm: 1 },
+    huette: { holz: 1, lehm: 1, wolle: 1, getreide: 1 },
+    turm: { getreide: 2, erz: 3 },
+    karte: { wolle: 1, getreide: 1, erz: 1 },
+  };
+  const DEV = {
+    jaeger: { name: 'Ritter', text: 'Versetze den Räuber und klaue 1 Karte.' },
+    ruhm: { name: 'Ruhmesblatt', text: '+1 Ruhmpunkt (zählt automatisch).' },
+    pfadbau: { name: 'Pfadfinder', text: 'Baue 2 Pfade kostenlos.' },
+    fund: { name: 'Schatzfund', text: 'Nimm 2 Rohstoffe deiner Wahl.' },
+    monopol: { name: 'Marktschreier', text: 'Alle geben dir einen Rohstoff deiner Wahl.' },
+  };
+  const COLORS = ['#e0483e', '#3b7dd8', '#2f9e4f', '#f08c1a'];
+  const COLOR_NAMES = ['Rot', 'Blau', 'Grün', 'Orange'];
+  const WIN = 10;
+  const LIMITS = { pfad: 15, huette: 5, turm: 4 };
+
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const emptyHand = () => ({ holz: 0, lehm: 0, wolle: 0, getreide: 0, erz: 0 });
+  const handSize = (h) => RES.reduce((s, r) => s + h[r], 0);
+  const canPay = (h, cost) => Object.keys(cost).every((r) => (h[r] || 0) >= cost[r]);
+  const pay = (h, cost) => { for (const r in cost) h[r] -= cost[r]; };
+  const gain = (h, cost) => { for (const r in cost) h[r] += cost[r]; };
+  const fmtRes = (c) => Object.keys(c).filter((r) => c[r] > 0).map((r) => c[r] + RES_INFO[r].icon).join(' ') || 'nichts';
+
+  // ---------- Brett ----------
+  function makeBoard() {
+    const S = 50, SQ3 = Math.sqrt(3);
+    const coords = [];
+    for (let q = -2; q <= 2; q++) for (let r = -2; r <= 2; r++) if (Math.abs(q + r) <= 2) coords.push([q, r]);
+    const terrains = shuffle([].concat(Array(4).fill('wald'), Array(4).fill('weide'), Array(4).fill('feld'), Array(3).fill('huegel'), Array(3).fill('gebirge'), ['wueste']));
+    const hexes = coords.map(([q, r], i) => ({ id: i, q, r, x: S * SQ3 * (q + r / 2), y: S * 1.5 * r, terrain: terrains[i], num: null, verts: [] }));
+    const idx = {}; hexes.forEach((h) => (idx[h.q + ',' + h.r] = h.id));
+    const DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
+    hexes.forEach((h) => (h.nb = DIRS.map(([dq, dr]) => idx[(h.q + dq) + ',' + (h.r + dr)]).filter((x) => x !== undefined)));
+    // Zahlen verteilen, 6 und 8 nicht nebeneinander
+    const nums = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
+    for (let tries = 0; tries < 500; tries++) {
+      const n = shuffle(nums.slice());
+      hexes.forEach((h) => (h.num = h.terrain === 'wueste' ? null : n.pop()));
+      const hot = (h) => h.num === 6 || h.num === 8;
+      if (!hexes.some((h) => hot(h) && h.nb.some((j) => hot(hexes[j])))) break;
+    }
+    const vertices = [], vkey = {}, edges = [], ekey = {};
+    hexes.forEach((h) => {
+      const ids = [];
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 180) * (60 * i - 30);
+        const x = h.x + S * Math.cos(a), y = h.y + S * Math.sin(a);
+        const k = Math.round(x) + ':' + Math.round(y);
+        if (vkey[k] === undefined) { vkey[k] = vertices.length; vertices.push({ id: vertices.length, x, y, hexes: [], adj: [], edges: [] }); }
+        const v = vertices[vkey[k]]; v.hexes.push(h.id); ids.push(v.id);
+      }
+      h.verts = ids;
+      for (let i = 0; i < 6; i++) {
+        const a = ids[i], b = ids[(i + 1) % 6];
+        const k = Math.min(a, b) + '-' + Math.max(a, b);
+        if (ekey[k] === undefined) {
+          ekey[k] = edges.length; edges.push({ id: edges.length, v: [a, b] });
+          vertices[a].adj.push(b); vertices[b].adj.push(a);
+          vertices[a].edges.push(ekey[k]); vertices[b].edges.push(ekey[k]);
+        }
+      }
+    });
+    // Meeresring
+    const sea = [];
+    for (let q = -3; q <= 3; q++) for (let r = -3; r <= 3; r++) {
+      const d = Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r));
+      if (d === 3) sea.push({ q, r, x: S * SQ3 * (q + r / 2), y: S * 1.5 * r });
+    }
+    // Küstenkanten (gehören zu genau einem Landfeld), im Uhrzeigersinn sortiert
+    const edgeHexCount = {};
+    hexes.forEach((h) => { for (let i = 0; i < 6; i++) { const a = h.verts[i], b = h.verts[(i + 1) % 6]; const k = Math.min(a, b) + '-' + Math.max(a, b); edgeHexCount[ekey[k]] = (edgeHexCount[ekey[k]] || 0) + 1; } });
+    const coast = edges.filter((e) => edgeHexCount[e.id] === 1).map((e) => {
+      const A = vertices[e.v[0]], B = vertices[e.v[1]];
+      const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2;
+      return { e, mx, my, ang: Math.atan2(my, mx) };
+    }).sort((a, b) => a.ang - b.ang);
+    const portTypes = shuffle(['any', 'any', 'any', 'any', 'holz', 'lehm', 'wolle', 'getreide', 'erz']);
+    const off = Math.floor(Math.random() * coast.length);
+    const harbors = [];
+    for (let i = 0; i < 9; i++) {
+      const c = coast[(off + Math.round(i * coast.length / 9)) % coast.length];
+      // zugehöriges Meeresfeld: das nächstgelegene zum Kantenmittelpunkt (nach außen versetzt)
+      const len = Math.hypot(c.mx, c.my);
+      const px = c.mx + (c.mx / len) * 40, py = c.my + (c.my / len) * 40;
+      let best = null, bd = 1e9;
+      sea.forEach((s, si) => { const d = Math.hypot(s.x - px, s.y - py); if (d < bd) { bd = d; best = si; } });
+      const type = portTypes[i];
+      harbors.push({ edge: c.e.id, type, sea: best });
+      c.e.v.forEach((v) => (vertices[v].port = type));
+    }
+    return { hexes, vertices, edges, sea, harbors };
+  }
+
+  function tradeRate(s, pi, res) {
+    let rate = 4;
+    for (const [v, b] of Object.entries(s.buildings)) {
+      if (b.owner !== pi) continue;
+      const port = s.board.vertices[v].port;
+      if (port === 'any') rate = Math.min(rate, 3);
+      else if (port === res) rate = Math.min(rate, 2);
+    }
+    return rate;
+  }
+
+  // ---------- State ----------
+  function newGame(names) {
+    const board = makeBoard();
+    const n = names.length;
+    const order = []; for (let i = 0; i < n; i++) order.push(i); for (let i = n - 1; i >= 0; i--) order.push(i);
+    const devDeck = shuffle([].concat(Array(14).fill('jaeger'), Array(5).fill('ruhm'), Array(2).fill('pfadbau'), Array(2).fill('fund'), Array(2).fill('monopol')));
+    return {
+      phase: 'setup', board,
+      players: names.map((name, i) => ({ name, color: COLORS[i], colorName: COLOR_NAMES[i], hand: emptyHand(), dev: [], jaeger: 0, playedDevThisTurn: false })),
+      buildings: {}, roads: {},
+      ghost: board.hexes.find((h) => h.terrain === 'wueste').id,
+      current: 0, turnNo: 0, rolled: false, dice: null,
+      setup: { order, idx: 0, step: 'huette', lastVertex: null },
+      pending: null, trade: null, devDeck,
+      longest: { owner: null, len: 0 }, army: { owner: null, size: 0 },
+      log: [], winner: null, version: 0,
+    };
+  }
+
+  const log = (s, msg) => { s.log.push(msg); if (s.log.length > 80) s.log.shift(); };
+  const P = (s, i) => s.players[i].name;
+
+  function countOf(s, pi, type) { return Object.values(s.buildings).filter((b) => b.owner === pi && b.type === type).length; }
+  function roadCount(s, pi) { return Object.values(s.roads).filter((o) => o === pi).length; }
+
+  function publicVP(s, pi) {
+    let vp = 0;
+    for (const b of Object.values(s.buildings)) if (b.owner === pi) vp += b.type === 'turm' ? 2 : 1;
+    if (s.longest.owner === pi) vp += 2;
+    if (s.army.owner === pi) vp += 2;
+    return vp;
+  }
+  function totalVP(s, pi) { return publicVP(s, pi) + s.players[pi].dev.filter((d) => d.type === 'ruhm').length; }
+
+  // ---------- Gültige Bauplätze ----------
+  function vertexFree(s, v) {
+    if (s.buildings[v]) return false;
+    return !s.board.vertices[v].adj.some((a) => s.buildings[a]);
+  }
+  function validHuette(s, pi) {
+    const out = [];
+    for (const v of s.board.vertices) {
+      if (!vertexFree(s, v.id)) continue;
+      if (s.phase === 'setup' || v.edges.some((e) => s.roads[e] === pi)) out.push(v.id);
+    }
+    return out;
+  }
+  function validTurm(s, pi) {
+    return Object.keys(s.buildings).filter((v) => s.buildings[v].owner === pi && s.buildings[v].type === 'huette').map(Number);
+  }
+  function validPfad(s, pi) {
+    const out = [];
+    for (const e of s.board.edges) {
+      if (s.roads[e.id] !== undefined) continue;
+      if (s.phase === 'setup') { if (e.v.includes(s.setup.lastVertex)) out.push(e.id); continue; }
+      const ok = e.v.some((v) => {
+        const b = s.buildings[v];
+        if (b && b.owner === pi) return true;
+        if (b && b.owner !== pi) return false;
+        return s.board.vertices[v].edges.some((e2) => e2 !== e.id && s.roads[e2] === pi);
+      });
+      if (ok) out.push(e.id);
+    }
+    return out;
+  }
+
+  // ---------- Längster Pfad ----------
+  function roadLength(s, pi) {
+    const mine = Object.keys(s.roads).filter((e) => s.roads[e] === pi).map(Number);
+    if (!mine.length) return 0;
+    const E = s.board.edges, V = s.board.vertices;
+    const blocked = (v) => s.buildings[v] && s.buildings[v].owner !== pi;
+    let best = 0;
+    const dfs = (v, used, len) => {
+      if (len > best) best = len;
+      if (len > 0 && blocked(v)) return;
+      for (const e of V[v].edges) {
+        if (s.roads[e] !== pi || used.has(e)) continue;
+        used.add(e);
+        const o = E[e].v[0] === v ? E[e].v[1] : E[e].v[0];
+        dfs(o, used, len + 1);
+        used.delete(e);
+      }
+    };
+    const starts = new Set(); mine.forEach((e) => E[e].v.forEach((v) => starts.add(v)));
+    starts.forEach((v) => dfs(v, new Set(), 0));
+    return best;
+  }
+  function updateLongest(s) {
+    const lens = s.players.map((_, i) => roadLength(s, i));
+    const cur = s.longest.owner;
+    const max = Math.max(...lens);
+    if (cur !== null && lens[cur] === max && max >= 5) { s.longest.len = max; return; }
+    const leaders = lens.map((l, i) => (l === max ? i : -1)).filter((i) => i >= 0);
+    let nw = null;
+    if (max >= 5 && leaders.length === 1) nw = leaders[0];
+    if (nw !== cur) {
+      s.longest = { owner: nw, len: nw === null ? 0 : max };
+      if (nw !== null) log(s, `🛤️ ${P(s, nw)} hat jetzt den längsten Pfad (${max}).`);
+      else log(s, '🛤️ Niemand hat mehr den längsten Pfad.');
+    }
+  }
+
+  function checkWin(s) {
+    const pi = s.current;
+    if (s.phase === 'play' && totalVP(s, pi) >= WIN) {
+      s.phase = 'ended'; s.winner = pi;
+      log(s, `🏆 ${P(s, pi)} gewinnt mit ${totalVP(s, pi)} Ruhmpunkten!`);
+    }
+  }
+
+  // ---------- Würfeln / Ertrag ----------
+  function distribute(s, n) {
+    const got = s.players.map(() => emptyHand());
+    for (const h of s.board.hexes) {
+      if (h.num !== n || h.id === s.ghost) continue;
+      const r = TERRAIN[h.terrain].res;
+      for (const v of h.verts) { const b = s.buildings[v]; if (b) got[b.owner][r] += b.type === 'turm' ? 2 : 1; }
+    }
+    got.forEach((g, i) => { if (handSize(g)) { gain(s.players[i].hand, g); log(s, `${P(s, i)} erhält ${fmtRes(g)}`); } });
+  }
+
+  function startGhost(s) { s.pending = { type: 'ghost' }; }
+
+  function afterGhostMove(s) {
+    const h = s.board.hexes[s.ghost];
+    const cands = [...new Set(h.verts.map((v) => s.buildings[v]).filter((b) => b && b.owner !== s.current).map((b) => b.owner))]
+      .filter((o) => handSize(s.players[o].hand) > 0);
+    if (cands.length === 0) s.pending = null;
+    else if (cands.length === 1) { steal(s, cands[0]); s.pending = null; }
+    else s.pending = { type: 'steal', candidates: cands };
+  }
+  function steal(s, victim) {
+    const h = s.players[victim].hand;
+    const pool = []; RES.forEach((r) => { for (let i = 0; i < h[r]; i++) pool.push(r); });
+    if (!pool.length) return;
+    const r = pool[Math.floor(Math.random() * pool.length)];
+    h[r]--; s.players[s.current].hand[r]++;
+    log(s, `🦹 ${P(s, s.current)} klaut ${P(s, victim)} eine Karte.`);
+    s.lastSteal = { thief: s.current, victim, res: r, v: s.version + 1 };
+  }
+
+  // ---------- Aktionen ----------
+  function apply(s, pi, a) {
+    const err = doApply(s, pi, a);
+    if (!err) s.version++;
+    return err;
+  }
+
+  function sanitizeCounts(c) {
+    const out = emptyHand();
+    if (!c || typeof c !== 'object') return out;
+    RES.forEach((r) => { const n = Math.floor(Number(c[r]) || 0); out[r] = Math.max(0, Math.min(n, 99)); });
+    return out;
+  }
+
+  function doApply(s, pi, a) {
+    if (!a || typeof a.type !== 'string') return 'Ungültige Aktion';
+    if (s.phase === 'ended') return 'Das Spiel ist vorbei.';
+    const me = s.players[pi];
+    if (!me) return 'Unbekannter Spieler';
+
+    // Abwerfen darf jeder, der muss
+    if (a.type === 'discard') {
+      if (!s.pending || s.pending.type !== 'discard' || !s.pending.need[pi]) return 'Du musst nichts abwerfen.';
+      const c = sanitizeCounts(a.cards);
+      if (handSize(c) !== s.pending.need[pi]) return `Du musst genau ${s.pending.need[pi]} Karten abwerfen.`;
+      if (!canPay(me.hand, c)) return 'So viele Karten hast du nicht.';
+      pay(me.hand, c);
+      log(s, `${me.name} wirft ${handSize(c)} Karten ab.`);
+      delete s.pending.need[pi];
+      if (!Object.keys(s.pending.need).length) startGhost(s);
+      return null;
+    }
+    // Handelsantwort darf jeder andere
+    if (a.type === 'trade_respond') {
+      if (!s.trade || pi === s.trade.from) return 'Kein Angebot offen.';
+      s.trade.responses[pi] = a.accept ? 'accept' : 'decline';
+      if (a.accept && !canPay(me.hand, s.trade.want)) { s.trade.responses[pi] = 'decline'; return 'Dafür fehlen dir Rohstoffe.'; }
+      return null;
+    }
+
+    if (pi !== s.current) return 'Du bist nicht am Zug.';
+
+    // ---- Aufbauphase ----
+    if (s.phase === 'setup') {
+      const su = s.setup;
+      if (a.type === 'build_huette') {
+        if (su.step !== 'huette') return 'Setze jetzt einen Pfad.';
+        if (!validHuette(s, pi).includes(a.vertex)) return 'Hier geht keine Hütte.';
+        s.buildings[a.vertex] = { owner: pi, type: 'huette' };
+        su.lastVertex = a.vertex; su.step = 'pfad';
+        log(s, `${me.name} setzt eine Hütte.`);
+        if (su.idx >= s.players.length) {
+          const g = emptyHand();
+          s.board.vertices[a.vertex].hexes.forEach((h) => { const r = TERRAIN[s.board.hexes[h].terrain].res; if (r) g[r]++; });
+          gain(me.hand, g);
+          if (handSize(g)) log(s, `${me.name} erhält ${fmtRes(g)}`);
+        }
+        return null;
+      }
+      if (a.type === 'build_road') {
+        if (su.step !== 'pfad') return 'Setze zuerst eine Hütte.';
+        if (!validPfad(s, pi).includes(a.edge)) return 'Der Pfad muss an deiner neuen Hütte liegen.';
+        s.roads[a.edge] = pi;
+        su.idx++; su.step = 'huette'; su.lastVertex = null;
+        if (su.idx >= su.order.length) {
+          s.phase = 'play'; s.current = 0; s.turnNo = 1; s.rolled = false;
+          log(s, `🎲 Das Spiel beginnt! ${P(s, 0)} ist am Zug.`);
+        } else s.current = su.order[su.idx];
+        return null;
+      }
+      return 'In der Aufbauphase kannst du nur Hütten und Pfade setzen.';
+    }
+
+    // ---- Offene Pflichtschritte ----
+    if (s.pending) {
+      const pd = s.pending;
+      if (pd.type === 'discard') return 'Warte, bis alle abgeworfen haben.';
+      if (pd.type === 'ghost') {
+        if (a.type !== 'move_ghost') return 'Versetze zuerst den Räuber.';
+        const h = s.board.hexes[a.hex];
+        if (!h || a.hex === s.ghost) return 'Wähle ein anderes Feld.';
+        s.ghost = a.hex;
+        log(s, `🦹 ${me.name} versetzt den Räuber.`);
+        afterGhostMove(s);
+        return null;
+      }
+      if (pd.type === 'steal') {
+        if (a.type !== 'steal' || !pd.candidates.includes(a.target)) return 'Wähle, wen du beklaust.';
+        steal(s, a.target); s.pending = null; return null;
+      }
+      if (pd.type === 'freeRoads') {
+        if (a.type === 'skip_free') { s.pending = null; return null; }
+        if (a.type !== 'build_road') return 'Baue zuerst deine kostenlosen Pfade (oder überspringe).';
+        if (roadCount(s, pi) >= LIMITS.pfad) { s.pending = null; return 'Du hast keine Pfade mehr.'; }
+        if (!validPfad(s, pi).includes(a.edge)) return 'Hier kannst du keinen Pfad bauen.';
+        s.roads[a.edge] = pi; pd.left--;
+        log(s, `${me.name} baut einen kostenlosen Pfad.`);
+        if (pd.left <= 0 || validPfad(s, pi).length === 0) s.pending = null;
+        updateLongest(s); checkWin(s);
+        return null;
+      }
+    }
+
+    switch (a.type) {
+      case 'roll': {
+        if (s.rolled) return 'Du hast schon gewürfelt.';
+        const d1 = 1 + Math.floor(Math.random() * 6), d2 = 1 + Math.floor(Math.random() * 6);
+        s.dice = [d1, d2]; s.rolled = true; s.diceV = (s.diceV || 0) + 1;
+        log(s, `🎲 ${me.name} würfelt ${d1 + d2}.`);
+        if (d1 + d2 === 7) {
+          const need = {};
+          s.players.forEach((p, i) => { const n = handSize(p.hand); if (n > 7) need[i] = Math.floor(n / 2); });
+          log(s, '🦹 Der Räuber schlägt zu!');
+          if (Object.keys(need).length) s.pending = { type: 'discard', need };
+          else startGhost(s);
+        } else distribute(s, d1 + d2);
+        return null;
+      }
+      case 'build_road': {
+        if (!s.rolled) return 'Erst würfeln.';
+        if (roadCount(s, pi) >= LIMITS.pfad) return 'Du hast keine Pfade mehr.';
+        if (!canPay(me.hand, COST.pfad)) return 'Dafür fehlen dir Rohstoffe.';
+        if (!validPfad(s, pi).includes(a.edge)) return 'Hier kannst du keinen Pfad bauen.';
+        pay(me.hand, COST.pfad); s.roads[a.edge] = pi;
+        log(s, `${me.name} baut einen Pfad.`);
+        updateLongest(s); checkWin(s); return null;
+      }
+      case 'build_huette': {
+        if (!s.rolled) return 'Erst würfeln.';
+        if (countOf(s, pi, 'huette') >= LIMITS.huette) return 'Du hast keine Hütten mehr (baue Türme aus).';
+        if (!canPay(me.hand, COST.huette)) return 'Dafür fehlen dir Rohstoffe.';
+        if (!validHuette(s, pi).includes(a.vertex)) return 'Hier geht keine Hütte.';
+        pay(me.hand, COST.huette); s.buildings[a.vertex] = { owner: pi, type: 'huette' };
+        log(s, `${me.name} baut eine Hütte.`);
+        updateLongest(s); checkWin(s); return null;
+      }
+      case 'build_turm': {
+        if (!s.rolled) return 'Erst würfeln.';
+        if (countOf(s, pi, 'turm') >= LIMITS.turm) return 'Du hast keine Türme mehr.';
+        if (!canPay(me.hand, COST.turm)) return 'Dafür fehlen dir Rohstoffe.';
+        if (!validTurm(s, pi).includes(a.vertex)) return 'Nur eigene Hütten können zum Turm werden.';
+        pay(me.hand, COST.turm); s.buildings[a.vertex] = { owner: pi, type: 'turm' };
+        log(s, `${me.name} baut einen Turm.`);
+        checkWin(s); return null;
+      }
+      case 'buy_dev': {
+        if (!s.rolled) return 'Erst würfeln.';
+        if (!s.devDeck.length) return 'Keine Funkenkarten mehr.';
+        if (!canPay(me.hand, COST.karte)) return 'Dafür fehlen dir Rohstoffe.';
+        pay(me.hand, COST.karte);
+        me.dev.push({ type: s.devDeck.pop(), turn: s.turnNo });
+        log(s, `${me.name} kauft eine Funkenkarte.`);
+        checkWin(s); return null;
+      }
+      case 'play_dev': {
+        const t = a.card;
+        if (!DEV[t] || t === 'ruhm') return 'Diese Karte kann man nicht ausspielen.';
+        if (me.playedDevThisTurn) return 'Nur eine Funkenkarte pro Zug.';
+        const i = me.dev.findIndex((d) => d.type === t && d.turn < s.turnNo);
+        if (i < 0) return 'Diese Karte hast du nicht (frisch gekaufte erst nächste Runde).';
+        if (t !== 'jaeger' && !s.rolled) return 'Erst würfeln.';
+        if (t === 'fund') { if (!RES.includes(a.res1) || !RES.includes(a.res2)) return 'Wähle zwei Rohstoffe.'; }
+        if (t === 'monopol') { if (!RES.includes(a.res1)) return 'Wähle einen Rohstoff.'; }
+        if (t === 'pfadbau' && validPfad(s, pi).length === 0) return 'Du hast gerade keinen Platz für Pfade.';
+        me.dev.splice(i, 1); me.playedDevThisTurn = true;
+        log(s, `✨ ${me.name} spielt ${DEV[t].name}.`);
+        if (t === 'jaeger') {
+          me.jaeger++;
+          if (me.jaeger >= 3 && me.jaeger > s.army.size && s.army.owner !== pi) { s.army = { owner: pi, size: me.jaeger }; log(s, `⚔️ ${me.name} hat jetzt die größte Rittermacht.`); }
+          else if (s.army.owner === pi) s.army.size = me.jaeger;
+          startGhost(s);
+        } else if (t === 'pfadbau') s.pending = { type: 'freeRoads', left: 2 };
+        else if (t === 'fund') { me.hand[a.res1]++; me.hand[a.res2]++; log(s, `${me.name} nimmt ${RES_INFO[a.res1].icon} ${RES_INFO[a.res2].icon}`); }
+        else if (t === 'monopol') {
+          let n = 0; s.players.forEach((p, j) => { if (j !== pi) { n += p.hand[a.res1]; p.hand[a.res1] = 0; } });
+          me.hand[a.res1] += n; log(s, `${me.name} sammelt ${n}× ${RES_INFO[a.res1].icon} ein.`);
+        }
+        checkWin(s); return null;
+      }
+      case 'bank_trade': {
+        if (!s.rolled) return 'Erst würfeln.';
+        if (!RES.includes(a.give) || !RES.includes(a.get) || a.give === a.get) return 'Ungültiger Tausch.';
+        const rate = tradeRate(s, pi, a.give);
+        if (me.hand[a.give] < rate) return `Du brauchst ${rate} gleiche Karten.`;
+        me.hand[a.give] -= rate; me.hand[a.get]++;
+        log(s, `⚓ ${me.name} tauscht ${rate}${RES_INFO[a.give].icon} gegen 1${RES_INFO[a.get].icon}.`);
+        return null;
+      }
+      case 'trade_propose': {
+        if (!s.rolled) return 'Erst würfeln.';
+        const give = sanitizeCounts(a.give), want = sanitizeCounts(a.want);
+        if (!handSize(give) || !handSize(want)) return 'Gib an, was du gibst und was du willst.';
+        if (!canPay(me.hand, give)) return 'So viel hast du nicht.';
+        s.trade = { from: pi, give, want, responses: {}, id: (s.trade ? s.trade.id : 0) + 1 };
+        log(s, `🤝 ${me.name} bietet ${fmtRes(give)} für ${fmtRes(want)}.`);
+        return null;
+      }
+      case 'trade_cancel': { s.trade = null; return null; }
+      case 'trade_confirm': {
+        const t = s.trade; if (!t) return 'Kein Angebot offen.';
+        const o = a.with;
+        if (t.responses[o] !== 'accept') return 'Dieser Spieler hat nicht angenommen.';
+        const other = s.players[o];
+        if (!canPay(me.hand, t.give)) return 'Du hast die angebotenen Karten nicht mehr.';
+        if (!canPay(other.hand, t.want)) { t.responses[o] = 'decline'; return `${other.name} hat die Karten nicht mehr.`; }
+        pay(me.hand, t.give); gain(other.hand, t.give); pay(other.hand, t.want); gain(me.hand, t.want);
+        log(s, `🤝 ${me.name} und ${other.name} handeln: ${fmtRes(t.give)} ↔ ${fmtRes(t.want)}`);
+        s.trade = null; return null;
+      }
+      case 'end_turn': {
+        if (!s.rolled) return 'Erst würfeln.';
+        s.trade = null; me.playedDevThisTurn = false;
+        s.current = (s.current + 1) % s.players.length; s.turnNo++; s.rolled = false; s.dice = null;
+        log(s, `➡️ ${P(s, s.current)} ist am Zug.`);
+        return null;
+      }
+    }
+    return 'Das geht gerade nicht.';
+  }
+
+  return { tradeRate, RES, RES_INFO, TERRAIN, COST, DEV, WIN, LIMITS, newGame, apply, validHuette, validTurm, validPfad, publicVP, totalVP, handSize, canPay, roadLength, fmtRes, emptyHand };
+})();
+if (typeof module !== 'undefined') module.exports = Game;
+</script>
+<script>
+(() => {
+'use strict';
+const G = Game;
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const PREFIX = 'inselfunken-v1-';
+const mem = {};
+const store = {
+  get(k) { try { return window.localStorage.getItem(k); } catch (e) { return k in mem ? mem[k] : null; } },
+  set(k, v) { try { window.localStorage.setItem(k, v); } catch (e) { mem[k] = v; } },
+};
+let sandboxed = false; try { window.localStorage.getItem('x'); } catch (e) { sandboxed = true; }
+if (sandboxed || typeof Peer === 'undefined') {
+  const w = document.createElement('div');
+  w.className = 'warnbox';
+  w.innerHTML = '<b>⚠️ Diese Vorschau kann keine Verbindung aufbauen.</b><br>Lade die Datei <b>inselfunken.html</b> herunter und öffne sie direkt im Browser (Chrome, Firefox, Edge oder Safari), zum Beispiel per Doppelklick im Download-Ordner.';
+  document.getElementById('lobby').prepend(w);
+}
+const params = new URLSearchParams(location.search);
+function peerOptions() {
+  const ps = params.get('ps');
+  if (!ps) return { debug: 1 };
+  const [host, port, path] = ps.split(':');
+  return { host, port: Number(port), path: path || '/', secure: false, debug: 1 };
+}
+const token = store.get('if-token') || Math.random().toString(36).slice(2) + Date.now().toString(36);
+store.set('if-token', token);
+
+let peer = null, isHost = false, code = null, mySeat = null;
+let state = null;          // Spielstand
+let lobby = [];            // Host: [{name, token, conn}]
+let hostConn = null;       // Client: Verbindung zum Host
+let buildMode = null;      // 'pfad' | 'huette' | 'turm'
+let tradeGive = G.emptyHand(), tradeWant = G.emptyHand();
+let discardSel = G.emptyHand();
+let bankGive = 'holz', bankGet = 'erz';
+let devRes1 = 'holz', devRes2 = 'holz';
+let lastDiceV = null, lastTurnSeen = null;
+
+function toast(msg, ms = 2600) {
+  const t = $('toast'); t.textContent = msg; t.classList.remove('hidden');
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), ms);
+}
+function genCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = ''; for (let i = 0; i < 5; i++) c += A[Math.floor(Math.random() * A.length)]; return c; }
+function myName() { const n = $('nameIn').value.trim().slice(0, 16); if (n) store.set('if-name', n); return n; }
+$('nameIn').value = store.get('if-name') || '';
+const hashCode = location.hash.replace('#', '').toUpperCase();
+if (hashCode) $('codeIn').value = hashCode;
+const saved = (() => { try { return JSON.parse(store.get('if-hostgame') || 'null'); } catch (e) { return null; } })();
+if (saved && saved.state && saved.state.phase !== 'ended') $('resumeBox').classList.remove('hidden');
+
+// ---------------- Host ----------------
+function saveHost() {
+  if (!isHost) return;
+  store.set('if-hostgame', JSON.stringify({ code, state, seats: lobby.map((p) => ({ name: p.name, token: p.token })) }));
+}
+function startHost(resume) {
+  const name = resume ? null : myName();
+  if (!resume && !name) return toast('Bitte gib zuerst deinen Namen ein.');
+  isHost = true;
+  if (resume) { code = saved.code; state = saved.state; lobby = saved.seats.map((p) => ({ ...p, conn: null })); mySeat = lobby.findIndex((p) => p.token === token); if (mySeat < 0) mySeat = 0; }
+  else { code = genCode(); lobby = [{ name, token, conn: null }]; mySeat = 0; state = null; }
+  $('lobbyMsg').textContent = 'Verbinde mit dem Vermittlungsdienst …';
+  if (typeof Peer === 'undefined') { $('lobbyMsg').textContent = 'Die Verbindungs-Bibliothek fehlt. Öffne die Datei direkt im Browser.'; return; }
+  try { peer = new Peer(PREFIX + code, peerOptions()); } catch (e) { $('lobbyMsg').textContent = 'Fehler: ' + e.message; return; }
+  watchdog();
+  peer.on('open', () => { clearTimeout(watchdog.h); showWait(); if (state) { showGame(); render(); } });
+  peer.on('error', (e) => {
+    if (e.type === 'unavailable-id' && !resume) { peer.destroy(); startHost(false); return; }
+    if (e.type === 'unavailable-id') { $('lobbyMsg').textContent = 'Der Code ist noch belegt. Warte 30 Sekunden und versuche es erneut.'; return; }
+    console.warn(e); clearTimeout(watchdog.h); $('lobbyMsg').textContent = 'Verbindungsfehler (' + e.type + '). Prüfe die Internetverbindung und versuche es erneut.'; toast('Verbindungsfehler: ' + e.type);
+  });
+  peer.on('disconnected', () => { setTimeout(() => { try { peer.reconnect(); } catch (e) {} }, 1500); });
+  peer.on('connection', (conn) => {
+    conn.on('data', (m) => hostReceive(conn, m));
+    conn.on('close', () => { const p = lobby.find((x) => x.conn === conn); if (p) { p.conn = null; broadcast(); } });
+  });
+}
+function watchdog() {
+  clearTimeout(watchdog.h);
+  watchdog.h = setTimeout(() => { $('lobbyMsg').textContent = 'Keine Verbindung zum Vermittlungsdienst nach 12 Sekunden. Öffne die Datei direkt im Browser (nicht in einer Vorschau) und prüfe, ob das WLAN Verbindungen blockiert.'; }, 12000);
+}
+function hostReceive(conn, m) {
+  if (!m || typeof m !== 'object') return;
+  if (m.t === 'join') {
+    const name = String(m.name || '').trim().slice(0, 16) || 'Gast';
+    let seat = lobby.findIndex((p) => p.token === m.token);
+    if (seat < 0 && state) seat = lobby.findIndex((p) => !p.conn && p.token !== token && p.name.toLowerCase() === name.toLowerCase());
+    if (seat < 0) {
+      if (state) { conn.send({ t: 'reject', msg: 'Das Spiel läuft schon. Tritt mit demselben Namen bei, um deinen Platz zurückzubekommen.' }); return; }
+      if (lobby.length >= 4) { conn.send({ t: 'reject', msg: 'Das Spiel ist schon voll (4 Spieler).' }); return; }
+      lobby.push({ name, token: m.token, conn }); seat = lobby.length - 1;
+    } else { lobby[seat].conn = conn; lobby[seat].token = m.token; }
+    conn.send({ t: 'welcome', seat, code });
+    broadcast(); return;
+  }
+  const seat = lobby.findIndex((p) => p.conn === conn);
+  if (seat < 0) return;
+  if (m.t === 'act') hostAct(seat, m.a, conn);
+}
+function hostAct(seat, a, conn) {
+  if (!state) return;
+  const err = G.apply(state, seat, a);
+  if (err) { if (conn) conn.send({ t: 'err', msg: err }); else toast(err); return; }
+  broadcast();
+}
+function broadcast() {
+  const online = lobby.map((p, i) => i === mySeat || !!(p.conn && p.conn.open));
+  const msg = state ? { t: 'state', s: state, online } : { t: 'lobby', players: lobby.map((p) => p.name), online };
+  lobby.forEach((p) => { if (p.conn && p.conn.open) { try { p.conn.send(msg); } catch (e) {} } });
+  saveHost();
+  receive(msg);
+}
+function hostStart() {
+  if (lobby.length < 2) return toast('Mindestens 2 Spieler.');
+  state = G.newGame(lobby.map((p) => p.name));
+  state.log.push('🌋 Willkommen auf der Insel! Jeder setzt reihum 2 Hütten mit je einem Pfad. Die zweite Hütte bringt erste Rohstoffe.');
+  broadcast();
+}
+
+// ---------------- Client ----------------
+function startJoin() {
+  const name = myName();
+  if (!name) return toast('Bitte gib zuerst deinen Namen ein.');
+  const c = $('codeIn').value.trim().toUpperCase();
+  if (c.length !== 5) return toast('Der Spielcode hat 5 Zeichen.');
+  code = c; isHost = false;
+  $('lobbyMsg').textContent = 'Verbinde …';
+  if (!peer || peer.destroyed) {
+    if (typeof Peer === 'undefined') { $('lobbyMsg').textContent = 'Die Verbindungs-Bibliothek fehlt. Öffne die Datei direkt im Browser.'; return; }
+    peer = new Peer(undefined, peerOptions());
+    watchdog();
+    peer.on('open', () => { clearTimeout(watchdog.h); connectToHost(); });
+    peer.on('error', (e) => {
+      if (e.type === 'peer-unavailable') { $('lobbyMsg').textContent = 'Kein Spiel mit diesem Code gefunden. Ist der Gastgeber noch online?'; showReconnect(); return; }
+      console.warn(e); toast('Verbindungsfehler: ' + e.type);
+    });
+    peer.on('disconnected', () => { setTimeout(() => { try { peer.reconnect(); } catch (e) {} }, 1500); });
+  } else connectToHost();
+}
+function connectToHost() {
+  hostConn = peer.connect(PREFIX + code, { reliable: true });
+  hostConn.on('open', () => hostConn.send({ t: 'join', name: store.get('if-name'), token }));
+  hostConn.on('data', (m) => {
+    if (!m || typeof m !== 'object') return;
+    if (m.t === 'welcome') { mySeat = m.seat; hideReconnect(); showWait(); }
+    else if (m.t === 'reject') { $('lobbyMsg').textContent = m.msg; toast(m.msg, 5000); }
+    else if (m.t === 'err') toast(m.msg);
+    else receive(m);
+  });
+  hostConn.on('close', () => { toast('Verbindung zum Gastgeber verloren.', 5000); showReconnect(); });
+}
+function showReconnect() {
+  if ($('reconBtn')) return;
+  const b = document.createElement('button'); b.id = 'reconBtn'; b.textContent = '🔄 Neu verbinden';
+  b.style.cssText = 'position:fixed;top:10px;right:10px;z-index:40';
+  b.onclick = () => { b.remove(); connectToHost(); };
+  document.body.appendChild(b);
+}
+function hideReconnect() { const b = $('reconBtn'); if (b) b.remove(); }
+
+function send(a) {
+  if (isHost) hostAct(mySeat, a, null);
+  else if (hostConn && hostConn.open) hostConn.send({ t: 'act', a });
+  else toast('Keine Verbindung zum Gastgeber.');
+}
+
+// ---------------- Empfang & Ansicht ----------------
+let online = [];
+function receive(m) {
+  online = m.online || online;
+  if (m.t === 'lobby') { renderLobby(m.players); return; }
+  if (m.t === 'state') {
+    const prevTurn = state && state.current, prevPhase = state && state.phase;
+    state = m.s; showGame();
+    if (state.current !== prevTurn || state.phase !== prevPhase) buildMode = null;
+    if (state.trade == null) {/* nichts */}
+    render();
+  }
+}
+function showWait() {
+  $('lobbyStart').classList.add('hidden'); $('lobbyWait').classList.remove('hidden');
+  $('codeShow').textContent = code;
+  $('waitRole').textContent = isHost ? 'Dein Spielcode – schicke ihn deinen Mitspielern:' : 'Verbunden mit Spiel:';
+  $('btnStart').classList.toggle('hidden', !isHost);
+  $('waitMsg').textContent = isHost ? 'Sobald alle drin sind, starte das Spiel. Lass diesen Tab offen, solange ihr spielt.' : 'Warte, bis der Gastgeber das Spiel startet …';
+}
+function renderLobby(names) {
+  $('lobbyPlayers').innerHTML = names.map((n, i) => `<li><span class="dot" style="background:${['#e0483e', '#3b7dd8', '#2f9e4f', '#f08c1a'][i]}"></span>${esc(n)}${i === 0 ? ' <span class="badge">Gastgeber</span>' : ''}${i === mySeat ? ' <span class="badge">du</span>' : ''}${online[i] === false ? ' <span class="hint">(offline)</span>' : ''}</li>`).join('');
+}
+function showGame() { $('lobby').classList.add('hidden'); $('game').classList.remove('hidden'); }
+
+const RI = G.RES_INFO;
+const costStr = (c) => Object.keys(c).map((r) => (c[r] > 1 ? c[r] : '') + RI[r].icon).join(' ');
+
+function currentTargetMode() {
+  if (!state || state.current !== mySeat || state.phase === 'ended') return null;
+  if (state.phase === 'setup') return state.setup.step === 'huette' ? 'huette' : 'pfad';
+  if (state.pending) {
+    if (state.pending.type === 'ghost') return 'ghost';
+    if (state.pending.type === 'freeRoads') return 'pfad';
+    return null;
+  }
+  return buildMode;
+}
+
+function render() {
+  if (!state) return;
+  renderBoard(); renderStatus(); renderHand(); renderActions(); renderTrade(); renderDev(); renderPlayers(); renderLog(); renderModal();
+  if (state.diceV !== lastDiceV) { if (lastDiceV !== null && state.dice) animateDice(state.dice); lastDiceV = state.diceV || null; if (lastDiceV === null) lastDiceV = 0; }
+  if (state.current === mySeat && lastTurnSeen !== state.turnNo && state.phase === 'play') { lastTurnSeen = state.turnNo; toast('Du bist dran! 🎲'); }
+}
+
+
+// ---------------- Realistische Spielfeld-Grafik (eigene SVG-Zeichnungen) ----------------
+const HEXPTS = (r) => [0, 1, 2, 3, 4, 5].map((i) => { const a = Math.PI / 180 * (60 * i - 30); return (r * Math.cos(a)).toFixed(1) + ',' + (r * Math.sin(a)).toFixed(1); }).join(' ');
+const HEXPTS_AT = (x, y, r) => [0, 1, 2, 3, 4, 5].map((i) => { const a = Math.PI / 180 * (60 * i - 30); return (x + r * Math.cos(a)).toFixed(1) + ',' + (y + r * Math.sin(a)).toFixed(1); }).join(' ');
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const f = (c) => Math.max(0, Math.min(255, Math.round(amt < 0 ? c * (1 + amt) : c + (255 - c) * amt)));
+  return '#' + [f(r), f(g), f(b)].map((c) => c.toString(16).padStart(2, '0')).join('');
+}
+// Streupunkte innerhalb des Sechsecks, optional mit freiem Platz für den Zahlenchip
+function scatter(rand, n, hole, minD) {
+  const pts = [];
+  for (let k = 0; pts.length < n && k < n * 60; k++) {
+    const x = (rand() * 2 - 1) * 41, y = (rand() * 2 - 1) * 45;
+    if (Math.abs(y) > 46 - Math.abs(x) * 0.577) continue;
+    if (hole && Math.hypot(x, y) < hole) continue;
+    if (pts.some((p) => Math.hypot(p[0] - x, p[1] - y) < minD)) continue;
+    pts.push([x, y]);
+  }
+  return pts.sort((a, b) => a[1] - b[1]);
+}
+const DEFS = `
+<filter id="fTex" x="-5%" y="-5%" width="110%" height="110%">
+  <feTurbulence type="fractalNoise" baseFrequency=".55" numOctaves="2" seed="7" result="n"/>
+  <feDiffuseLighting in="n" lighting-color="#fff" surfaceScale=".7" result="l"><feDistantLight azimuth="225" elevation="62"/></feDiffuseLighting>
+  <feComposite in="l" in2="SourceGraphic" operator="arithmetic" k1="1.13" k2="0" k3="0" k4="0" result="lit"/>
+  <feComposite in="lit" in2="SourceGraphic" operator="in"/>
+</filter>
+<filter id="fWater" x="0" y="0" width="100%" height="100%">
+  <feTurbulence type="fractalNoise" baseFrequency=".012 .05" numOctaves="4" seed="3" result="n"/>
+  <feDiffuseLighting in="n" lighting-color="#fff" surfaceScale="4" result="l"><feDistantLight azimuth="235" elevation="50"/></feDiffuseLighting>
+  <feComposite in="l" in2="SourceGraphic" operator="arithmetic" k1="1.25" k2="0" k3="0" k4="0" result="lit"/>
+  <feComposite in="lit" in2="SourceGraphic" operator="in"/>
+</filter>
+<filter id="fShadow" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="1.6" dy="2.4" stdDeviation="1.4" flood-color="#000" flood-opacity=".55"/></filter>
+<filter id="fSoft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="1.2"/></filter>
+<filter id="fBlur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="7"/></filter>
+<filter id="fBlur2" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2"/></filter>
+<radialGradient id="gOcean" cx="50%" cy="50%" r="65%"><stop offset="0" stop-color="#2f93c4"/><stop offset=".55" stop-color="#1c6d9e"/><stop offset="1" stop-color="#0b3a5e"/></radialGradient>
+<linearGradient id="gBevel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient>
+<linearGradient id="gWald" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3f7a35"/><stop offset="1" stop-color="#244f22"/></linearGradient>
+<linearGradient id="gHuegel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d98d58"/><stop offset="1" stop-color="#a9552f"/></linearGradient>
+<linearGradient id="gWeide" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a9d86c"/><stop offset="1" stop-color="#6fae45"/></linearGradient>
+<linearGradient id="gFeld" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f2d572"/><stop offset="1" stop-color="#d4a23a"/></linearGradient>
+<linearGradient id="gGebirge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9ea39a"/><stop offset="1" stop-color="#6e7368"/></linearGradient>
+<linearGradient id="gWueste" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3e1ae"/><stop offset="1" stop-color="#d7bb7f"/></linearGradient>
+<linearGradient id="gConifer" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4c9a4a"/><stop offset=".5" stop-color="#2c6b30"/><stop offset="1" stop-color="#173f1c"/></linearGradient>
+<radialGradient id="gLeaf" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#7cbc55"/><stop offset=".6" stop-color="#3e7f32"/><stop offset="1" stop-color="#25521f"/></radialGradient>
+<linearGradient id="gRockL" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b8bcc2"/><stop offset="1" stop-color="#868b93"/></linearGradient>
+<linearGradient id="gRockD" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6c717a"/><stop offset="1" stop-color="#454950"/></linearGradient>
+<linearGradient id="gSnow" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#cfd8e3"/></linearGradient>
+<radialGradient id="gWool" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#cfcabd"/></radialGradient>
+<linearGradient id="gBrick" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9623c"/><stop offset="1" stop-color="#8b3a20"/></linearGradient>
+<radialGradient id="gPit" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#6e2f17"/><stop offset="1" stop-color="#a24d2a"/></radialGradient>
+<linearGradient id="gDune" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6e6b8"/><stop offset="1" stop-color="#c9a865"/></linearGradient>
+<radialGradient id="gToken" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fffaf0"/><stop offset=".8" stop-color="#efe1bf"/><stop offset="1" stop-color="#d5c093"/></radialGradient>
+<linearGradient id="gPlank" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a87a4a"/><stop offset="1" stop-color="#6b4626"/></linearGradient>
+<clipPath id="hexclip"><polygon points="${HEXPTS(49)}"/></clipPath>`;
+
+function conifer(x, y, s) {
+  return `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${s.toFixed(2)})"><ellipse cx="4" cy="9" rx="8" ry="3" fill="#000" opacity=".3" filter="url(#fSoft)"/><rect x="-1.3" y="4" width="2.6" height="6" fill="#4a2f17"/><polygon points="0,-6 -8,7 8,7" fill="url(#gConifer)"/><polygon points="0,-12 -6.5,1 6.5,1" fill="url(#gConifer)"/><polygon points="0,-17 -4.5,-5 4.5,-5" fill="url(#gConifer)"/></g>`;
+}
+function leafTree(x, y, s) {
+  return `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${s.toFixed(2)})"><ellipse cx="4" cy="8" rx="8" ry="3" fill="#000" opacity=".3" filter="url(#fSoft)"/><rect x="-1.2" y="1" width="2.4" height="7" fill="#4a2f17"/><circle cx="0" cy="-3" r="7" fill="url(#gLeaf)"/><circle cx="-4" cy="0" r="4.5" fill="url(#gLeaf)"/><circle cx="4" cy="0" r="4.5" fill="url(#gLeaf)"/></g>`;
+}
+function sheep(x, y, f) {
+  return `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${f},1)"><ellipse cx="2" cy="7" rx="8" ry="2.2" fill="#000" opacity=".3" filter="url(#fSoft)"/><line x1="-3.5" y1="3" x2="-3.5" y2="7" stroke="#2b2b2b" stroke-width="1.4"/><line x1="3" y1="3" x2="3" y2="7" stroke="#2b2b2b" stroke-width="1.4"/><ellipse cx="0" cy="0" rx="7" ry="4.8" fill="url(#gWool)"/><circle cx="-3" cy="-2" r="2.6" fill="#fff" opacity=".7"/><ellipse cx="7.2" cy="-1.6" rx="2.6" ry="2" fill="#2e2a26"/><ellipse cx="6.5" cy="-3.2" rx="1.2" ry=".7" fill="#2e2a26"/></g>`;
+}
+function wheat(x, y, s) {
+  let g = `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${s.toFixed(2)})"><line x1="0" y1="7" x2="0" y2="-5" stroke="#9c6f1c" stroke-width="1"/>`;
+  for (let i = 0; i < 4; i++) g += `<ellipse cx="-1.5" cy="${-4.5 + i * 2.6}" rx="1.3" ry="2.1" fill="#d39b25" transform="rotate(-25 -1.5 ${-4.5 + i * 2.6})"/><ellipse cx="1.5" cy="${-4.5 + i * 2.6}" rx="1.3" ry="2.1" fill="#b9821c" transform="rotate(25 1.5 ${-4.5 + i * 2.6})"/>`;
+  return g + `</g>`;
+}
+function mountain(x, y, s, snow) {
+  return `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${s.toFixed(2)})"><ellipse cx="6" cy="13" rx="22" ry="4" fill="#000" opacity=".3" filter="url(#fSoft)"/><polygon points="-2,-22 -22,13 4,13" fill="url(#gRockL)"/><polygon points="-2,-22 4,13 22,13" fill="url(#gRockD)"/><polyline points="-2,-22 -6,-6 -3,4" stroke="#5c6168" stroke-width=".8" fill="none" opacity=".7"/>${snow ? `<polygon points="-2,-22 -9,-9 -5,-11 -2,-7 1,-11 5,-8" fill="url(#gSnow)"/>` : ''}</g>`;
+}
+function rock(x, y, s) {
+  return `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${s.toFixed(2)})"><ellipse cx="1.5" cy="3" rx="5" ry="1.6" fill="#000" opacity=".3"/><path d="M-4,2 L-3,-2 L0,-3.5 L3.5,-1.5 L4,2 Z" fill="url(#gRockL)" stroke="#555" stroke-width=".4"/></g>`;
+}
+function brickStack(x, y, s) {
+  let g = `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${s.toFixed(2)})"><ellipse cx="2" cy="7" rx="12" ry="2.5" fill="#000" opacity=".35" filter="url(#fSoft)"/>`;
+  [[-8, 2], [0, 2], [8, 2], [-4, -2.6], [4, -2.6], [0, -7.2]].forEach(([bx, by]) => (g += `<rect x="${bx - 3.9}" y="${by}" width="7.8" height="4.6" rx=".5" fill="url(#gBrick)" stroke="#5e2612" stroke-width=".6"/>`));
+  return g + '</g>';
+}
+function terrainArt(t, seed = 1, hole = 18) {
+  const R = rng(seed * 9973 + t.length * 31);
+  let g = '';
+  switch (t) {
+    case 'wald': {
+      g += `<rect x="-55" y="-55" width="110" height="110" fill="url(#gWald)"/>`;
+      for (let i = 0; i < 6; i++) g += `<ellipse cx="${(R() * 80 - 40).toFixed(1)}" cy="${(R() * 90 - 45).toFixed(1)}" rx="${10 + R() * 12}" ry="${6 + R() * 6}" fill="#1d4220" opacity=".35"/>`;
+      scatter(R, 22, hole, 8.5).forEach(([x, y]) => (g += R() < 0.72 ? conifer(x, y, 0.75 + R() * 0.45) : leafTree(x, y, 0.7 + R() * 0.35)));
+      return g;
+    }
+    case 'huegel': {
+      g += `<rect x="-55" y="-55" width="110" height="110" fill="url(#gHuegel)"/>`;
+      for (let i = 0; i < 7; i++) { const yy = -44 + i * 14; g += `<path d="M-55,${yy} q18,-${4 + R() * 6} 36,0 t36,0 t36,0" stroke="#8a4222" stroke-width="1.2" fill="none" opacity=".45"/><path d="M-55,${yy + 1.6} q18,-${4 + R() * 6} 36,0 t36,0 t36,0" stroke="#f0b07c" stroke-width=".8" fill="none" opacity=".35"/>`; }
+      const pit = scatter(R, 1, hole + 6, 1)[0] || [0, 30];
+      g += `<ellipse cx="${pit[0]}" cy="${pit[1]}" rx="13" ry="7" fill="url(#gPit)"/><ellipse cx="${pit[0]}" cy="${pit[1] - 1}" rx="13" ry="7" fill="none" stroke="#e7a072" stroke-width="1" opacity=".6"/>`;
+      scatter(R, 4, hole + 2, 20).forEach(([x, y]) => { if (Math.hypot(x - pit[0], y - pit[1]) > 14) g += brickStack(x, y, 0.7 + R() * 0.25); });
+      scatter(R, 5, hole, 10).forEach(([x, y]) => (g += `<circle cx="${x}" cy="${y}" r="2.4" fill="#5d7d33" opacity=".9"/>`));
+      return g;
+    }
+    case 'weide': {
+      g += `<rect x="-55" y="-55" width="110" height="110" fill="url(#gWeide)"/>`;
+      for (let i = 0; i < 7; i++) g += `<ellipse cx="${(R() * 80 - 40).toFixed(1)}" cy="${(R() * 90 - 45).toFixed(1)}" rx="${8 + R() * 14}" ry="${5 + R() * 7}" fill="${R() < .5 ? '#5f9b3a' : '#c2e389'}" opacity=".35"/>`;
+      for (let i = 0; i < 30; i++) { const x = R() * 84 - 42, y = R() * 92 - 46; g += `<path d="M${x.toFixed(1)},${y.toFixed(1)} l-1,-3 M${x.toFixed(1)},${y.toFixed(1)} l0,-3.5 M${x.toFixed(1)},${y.toFixed(1)} l1,-3" stroke="#4f8a2e" stroke-width=".7"/>`; }
+      for (let i = 0; i < 14; i++) g += `<circle cx="${(R() * 84 - 42).toFixed(1)}" cy="${(R() * 92 - 46).toFixed(1)}" r=".9" fill="${R() < .5 ? '#fff' : '#f4d03f'}"/>`;
+      g += `<g opacity=".9"><path d="M-38,-30 L-8,-40" stroke="#6b4a2a" stroke-width="1.2"/>${[-38, -28, -18, -8].map((x, i) => `<rect x="${x - .8}" y="${-30 - i * 3.3 - 4}" width="1.6" height="5" fill="#5a3d22"/>`).join('')}</g>`;
+      scatter(R, 5, hole, 13).forEach(([x, y]) => (g += sheep(x, y, R() < .5 ? 1 : -1)));
+      return g;
+    }
+    case 'feld': {
+      g += `<rect x="-55" y="-55" width="110" height="110" fill="url(#gFeld)"/>`;
+      g += `<g transform="rotate(-28)">`;
+      for (let i = -9; i <= 9; i++) g += `<rect x="-80" y="${i * 7}" width="160" height="3.5" fill="${i % 2 ? '#c8942c' : '#f6dd84'}" opacity=".55"/>`;
+      g += `</g>`;
+      g += `<path d="M-55,14 L55,-20" stroke="#b78a4a" stroke-width="3" opacity=".7"/>`;
+      scatter(R, 26, hole, 6.5).forEach(([x, y]) => (g += wheat(x, y, 0.85 + R() * 0.4)));
+      return g;
+    }
+    case 'gebirge': {
+      g += `<rect x="-55" y="-55" width="110" height="110" fill="url(#gGebirge)"/>`;
+      for (let i = 0; i < 8; i++) g += `<ellipse cx="${(R() * 80 - 40).toFixed(1)}" cy="${(R() * 90 - 45).toFixed(1)}" rx="${6 + R() * 10}" ry="${3 + R() * 5}" fill="${R() < .5 ? '#5c6a4a' : '#b2b5ad'}" opacity=".35"/>`;
+      scatter(R, 6, hole + 6, 20).forEach(([x, y]) => (g += mountain(x, y + 4, 0.75 + R() * 0.45, R() < 0.8)));
+      scatter(R, 6, hole, 9).forEach(([x, y]) => (g += rock(x, y, 0.8 + R() * 0.6)));
+      return g;
+    }
+    case 'wueste': {
+      g += `<rect x="-55" y="-55" width="110" height="110" fill="url(#gWueste)"/>`;
+      for (let i = 0; i < 4; i++) { const yy = -40 + i * 26; g += `<path d="M-55,${yy} q22,-14 50,-2 t60,4 L55,${yy + 30} L-55,${yy + 30} Z" fill="url(#gDune)" opacity=".75"/><path d="M-55,${yy} q22,-14 50,-2 t60,4" stroke="#fff6d8" stroke-width="1.2" fill="none" opacity=".8"/>`; }
+      for (let i = 0; i < 18; i++) { const x = R() * 84 - 42, y = R() * 92 - 46; g += `<path d="M${x.toFixed(1)},${y.toFixed(1)} q3,-1.5 6,0" stroke="#b8975a" stroke-width=".6" fill="none" opacity=".6"/>`; }
+      scatter(R, 2, hole + 4, 25).forEach(([x, y]) => (g += `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)})"><ellipse cx="4" cy="9" rx="7" ry="2" fill="#000" opacity=".3" filter="url(#fSoft)"/><rect x="-2.2" y="-10" width="4.4" height="19" rx="2.2" fill="#4f8a3a"/><path d="M-2.2,-1 h-4 v-6" stroke="#4f8a3a" stroke-width="3.4" fill="none" stroke-linecap="round"/><path d="M2.2,2 h4 v-7" stroke="#3d7330" stroke-width="3.4" fill="none" stroke-linecap="round"/><line x1="0" y1="-9" x2="0" y2="8" stroke="#6aa64f" stroke-width=".8"/></g>`));
+      scatter(R, 4, hole, 10).forEach(([x, y]) => (g += rock(x, y, 0.6 + R() * 0.4)));
+      return g;
+    }
+  }
+  return g;
+}
+const RES_TERRAIN = { holz: 'wald', lehm: 'huegel', wolle: 'weide', getreide: 'feld', erz: 'gebirge' };
+function resCardArt(r) {
+  return `<svg viewBox="-30 -23 60 46" width="58" height="44" style="display:block;margin:0 auto;border-radius:6px"><g clip-path="url(#rc-clip)" filter="url(#fTex)">${terrainArt(RES_TERRAIN[r], 5, 0)}</g></svg>`;
+}
+// globale Definitionen einmalig einfügen (für Brett und Karten)
+(() => {
+  const d = document.createElement('div');
+  d.innerHTML = `<svg width="0" height="0" style="position:absolute"><defs>${DEFS}<clipPath id="rc-clip"><rect x="-30" y="-23" width="60" height="46" rx="5"/></clipPath></defs></svg>`;
+  document.body.appendChild(d.firstChild);
+})();
+
+function houseSVG(x, y, type, color) {
+  const c = color, dk = shade(c, -0.32), dk2 = shade(c, -0.5), lt = shade(c, 0.3);
+  const wood = '#4a2e17', plaster = '#efe2c4', plasterD = '#c7b691';
+  const o = 'stroke="#1d140c" stroke-width=".55" stroke-linejoin="round"';
+  const tiles = (pts, n, col) => { // Dachziegel-Linien parallel zur Traufe
+    const [a, b2, c2, d] = pts; let s = '';
+    for (let i = 1; i < n; i++) { const t = i / n; s += `<line x1="${(a[0] + (d[0] - a[0]) * t).toFixed(2)}" y1="${(a[1] + (d[1] - a[1]) * t).toFixed(2)}" x2="${(b2[0] + (c2[0] - b2[0]) * t).toFixed(2)}" y2="${(b2[1] + (c2[1] - b2[1]) * t).toFixed(2)}" stroke="${col}" stroke-width=".45"/>`; }
+    return s;
+  };
+  const smoke = `<g opacity=".55"><circle cx="7.2" cy="-17.5" r="1.6" fill="#d8d8d8"/><circle cx="8.6" cy="-20.5" r="2.1" fill="#e4e4e4"/><circle cx="10.6" cy="-24" r="2.6" fill="#eeeeee"/></g>`;
+  if (type !== 'turm') {
+    const roof = [[-2, -11], [5, -14.5], [11.5, -5], [4.5, -1.4]];
+    return `<g filter="url(#fShadow)" transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(1.05)">
+      <ellipse cx="2" cy="9.3" rx="12" ry="2.2" fill="${c}" opacity=".55"/>
+      <polygon points="-8,-1 4.5,-1 4.5,9 -8,9" fill="${plaster}" ${o}/>
+      <polygon points="4.5,-1.4 10.5,-4.6 10.5,5.6 4.5,9" fill="${plasterD}" ${o}/>
+      <polygon points="-9.5,-1 -2,-11 5.5,-1" fill="${plaster}" ${o}/>
+      <g stroke="${wood}" stroke-width=".9" fill="none"><polyline points="-8,9 -8,-1 4.5,-1 4.5,9"/><line x1="-8" y1="4" x2="4.5" y2="4"/><line x1="-8" y1="-1" x2="-4" y2="4"/><line x1="4.5" y1="-1" x2="0.5" y2="4"/><line x1="-2" y1="-11" x2="-2" y2="-1"/><line x1="-5.5" y1="-5.5" x2="1.5" y2="-5.5"/>
+        <line x1="7.5" y1="-3" x2="7.5" y2="7.4"/><line x1="4.5" y1="3" x2="10.5" y2="0"/></g>
+      <rect x="-1.2" y="4.6" width="3.4" height="4.4" rx=".4" fill="#5b371b" stroke="#2a180a" stroke-width=".4"/><circle cx="1.5" cy="6.9" r=".35" fill="#e8c35a"/>
+      <rect x="-6.6" y="0.4" width="3" height="2.6" fill="#ffe7a0" stroke="${wood}" stroke-width=".5"/><line x1="-5.1" y1="0.4" x2="-5.1" y2="3" stroke="${wood}" stroke-width=".35"/>
+      <polygon points="8.2,0.4 9.8,-.4 9.8,2.2 8.2,3" fill="#ffe7a0" stroke="${wood}" stroke-width=".4"/>
+      <rect x="-3.2" y="-8" width="2.4" height="2" fill="#ffe7a0" stroke="${wood}" stroke-width=".4"/>
+      <polygon points="${roof.map((p) => p.join(',')).join(' ')}" fill="${c}" ${o}/>
+      ${tiles(roof, 5, dk)}
+      <polygon points="${roof[0].join(',')} ${roof[1].join(',')} 5.4,-14 -1.6,-10.4" fill="${lt}"/>
+      <line x1="-2" y1="-11" x2="5" y2="-14.5" stroke="${lt}" stroke-width="1"/>
+      <line x1="-9.8" y1="-.8" x2="-2" y2="-11.2" stroke="${dk2}" stroke-width="1.3" stroke-linecap="round"/><line x1="-2" y1="-11.2" x2="5.8" y2="-.8" stroke="${dk2}" stroke-width="1.3" stroke-linecap="round"/>
+      <polygon points="6.2,-11.5 8.4,-12.6 8.4,-8.4 6.2,-7.2" fill="#8b3a24" ${o}/><rect x="5.9" y="-12.4" width="2.8" height=".9" fill="#5e2414"/>
+      ${smoke}</g>`;
+  }
+  // Turm: Steinturm mit Zinnen, Spitzdach, Fahne und Anbau
+  let stones = '';
+  for (let r = 0; r < 6; r++) { const yy = -10 + r * 3.4; stones += `<line x1="-9" y1="${yy}" x2="3" y2="${yy}" stroke="#7c7466" stroke-width=".35"/>`; for (let k = 0; k < 4; k++) { const xx = -9 + (r % 2 ? 1.5 : 0) + k * 3; stones += `<line x1="${xx}" y1="${yy}" x2="${xx}" y2="${yy + 3.4}" stroke="#7c7466" stroke-width=".3"/>`; } }
+  let stonesSide = '';
+  for (let r = 0; r < 6; r++) { const yy = -10 + r * 3.4; stonesSide += `<line x1="3" y1="${yy}" x2="9" y2="${yy - 3}" stroke="#5c564b" stroke-width=".35"/>`; }
+  const annexRoof = [[-18, -1], [-13, -6.5], [-8.5, -6.5], [-8.5, -1]];
+  return `<g filter="url(#fShadow)" transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(1.08)">
+    <ellipse cx="-2" cy="10.5" rx="17" ry="2.6" fill="${c}" opacity=".55"/>
+    <polygon points="-17,-1 -8.5,-1 -8.5,9.5 -17,9.5" fill="#efe2c4" ${o}/>
+    <g stroke="#4a2e17" stroke-width=".8" fill="none"><polyline points="-17,9.5 -17,-1 -8.5,-1"/><line x1="-17" y1="4" x2="-8.5" y2="4"/><line x1="-17" y1="-1" x2="-13" y2="4"/></g>
+    <rect x="-15.4" y="5.2" width="2.6" height="2.4" fill="#ffe7a0" stroke="#4a2e17" stroke-width=".4"/>
+    <polygon points="${annexRoof.map((p) => p.join(',')).join(' ')}" fill="${c}" ${o}/>${tiles([[-18, -1], [-13, -6.5], [-8.5, -6.5], [-8.5, -1]], 3, dk)}
+    <polygon points="-9,-10 3,-10 3,10 -9,10" fill="#c9c1b1" ${o}/>${stones}
+    <polygon points="3,-10 9,-13 9,7 3,10" fill="#9a9284" ${o}/>${stonesSide}
+    <g fill="#bdb5a5" ${o}>${[-9, -5.4, -1.8].map((mx) => `<rect x="${mx}" y="-12.6" width="2.4" height="2.8"/>`).join('')}<polygon points="3,-12.6 5.4,-13.8 5.4,-11 3,-9.8"/><polygon points="6.6,-14.4 9,-15.6 9,-12.8 6.6,-11.6"/></g>
+    <polygon points="-10,-12.6 -3,-27 4,-12.6" fill="${c}" ${o}/><polygon points="-3,-27 4,-12.6 10,-15.6" fill="${dk}" ${o}/>
+    <line x1="-3" y1="-27" x2="-8" y2="-15" stroke="${lt}" stroke-width=".9"/>${[0.35, 0.6, 0.82].map((t) => `<line x1="${(-3 - 7 * t).toFixed(2)}" y1="${(-27 + 14.4 * t).toFixed(2)}" x2="${(-3 + 7 * t).toFixed(2)}" y2="${(-27 + 14.4 * t).toFixed(2)}" stroke="${dk2}" stroke-width=".45"/>`).join('')}
+    <line x1="-3" y1="-27" x2="-3" y2="-35" stroke="#3a2a1a" stroke-width=".8"/><path d="M-3,-35 q4,1 7,-.6 q-2,2.2 0,3.6 q-3,1.2 -7,.4 Z" fill="${lt}" stroke="${dk2}" stroke-width=".4"/>
+    <path d="M-5.8,10 v-4.8 a2.8,2.8 0 0 1 5.6,0 v4.8 Z" fill="#3b2412" stroke="#1d140c" stroke-width=".5"/>
+    <path d="M-6.4,-4 v-2.2 a1.2,1.2 0 0 1 2.4,0 v2.2 Z" fill="#ffe7a0" stroke="#3b2412" stroke-width=".4"/><path d="M-1.6,-4 v-2.2 a1.2,1.2 0 0 1 2.4,0 v2.2 Z" fill="#ffe7a0" stroke="#3b2412" stroke-width=".4"/>
+    <polygon points="5.2,-3.2 6.8,-4 6.8,-1 5.2,-.2" fill="#ffe7a0" opacity=".9"/></g>`;
+}
+function robberSVG(x, y) {
+  return `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)})" filter="url(#fShadow)"><title>Räuber</title>
+    <ellipse cx="0" cy="0" rx="10" ry="3.4" fill="#1a1a1a"/><ellipse cx="0" cy="-1" rx="10" ry="3.2" fill="#3a3a3a"/>
+    <path d="M-8,-2 C-9,-14 -7,-22 0,-26 C7,-22 9,-14 8,-2 Z" fill="#26272b" stroke="#0d0d0f" stroke-width=".6"/>
+    <path d="M-8,-2 C-9,-14 -7,-22 0,-26 C-3,-20 -4,-10 -2,-2 Z" fill="#3a3c42" opacity=".9"/>
+    <path d="M7.5,-12 q6,-2 7,4 q0,5 -6,5 q-3,-1 -2,-6 Z" fill="#8a6a3f" stroke="#4a3418" stroke-width=".5"/><path d="M8,-12 l-2,-3" stroke="#4a3418" stroke-width=".8"/>
+    <circle cx="0" cy="-27" r="6.2" fill="#2d2e33" stroke="#0d0d0f" stroke-width=".6"/>
+    <path d="M-6,-26 C-6,-34 6,-34 6,-26 C4,-30 -4,-30 -6,-26 Z" fill="#1b1c20"/>
+    <ellipse cx="0" cy="-26" rx="4.2" ry="3.4" fill="#0e0e10"/>
+    <rect x="-4" y="-27.6" width="8" height="1.8" rx=".9" fill="#7a1c1c"/>
+    <circle cx="-1.6" cy="-25.4" r=".7" fill="#f2d16b"/><circle cx="1.6" cy="-25.4" r=".7" fill="#f2d16b"/>
+    <path d="M-7,-14 q7,3 14,0" stroke="#5b4a2e" stroke-width="1.3" fill="none"/><rect x="-1" y="-14.2" width="2" height="2" fill="#c9a24a"/>
+  </g>`;
+}
+function roadSVG(A, C, col) {
+  const mx = (A.x + C.x) / 2, my = (A.y + C.y) / 2, ang = Math.atan2(C.y - A.y, C.x - A.x) * 180 / Math.PI;
+  const L = Math.hypot(C.x - A.x, C.y - A.y) * 0.7, hl = L / 2;
+  const dk = shade(col, -0.45), lt = shade(col, 0.35);
+  let planks = '';
+  const n = Math.max(5, Math.round(L / 4.2));
+  for (let i = 1; i < n; i++) { const xx = -hl + (L * i) / n; planks += `<line x1="${xx.toFixed(2)}" y1="-2.6" x2="${xx.toFixed(2)}" y2="2.6" stroke="${dk}" stroke-width=".6"/>`; }
+  let nails = '';
+  for (let i = 0; i < n; i++) { const xx = -hl + (L * (i + 0.5)) / n; nails += `<circle cx="${xx.toFixed(2)}" cy="-1.7" r=".32" fill="${dk}"/><circle cx="${xx.toFixed(2)}" cy="1.7" r=".32" fill="${dk}"/>`; }
+  return `<g transform="translate(${mx.toFixed(1)},${my.toFixed(1)}) rotate(${ang.toFixed(1)})">
+    <rect x="${(-hl - 1).toFixed(2)}" y="-4.4" width="${(L + 2).toFixed(2)}" height="8.8" rx="1.6" fill="#5b4a36" opacity=".55"/>
+    ${[-1, 1].map((sd) => Array.from({ length: Math.round(L / 3.5) }, (_, i) => `<circle cx="${(-hl + 1.5 + i * 3.5).toFixed(2)}" cy="${(sd * 4.1).toFixed(2)}" r="1" fill="#9d978c" stroke="#5f5a52" stroke-width=".3"/>`).join('')).join('')}
+    <rect x="${(-hl).toFixed(2)}" y="-3.1" width="${L.toFixed(2)}" height="6.2" rx="1" fill="${col}" stroke="${dk}" stroke-width=".9"/>
+    <rect x="${(-hl + .6).toFixed(2)}" y="-2.6" width="${(L - 1.2).toFixed(2)}" height="1.4" fill="${lt}" opacity=".55"/>
+    <rect x="${(-hl + .6).toFixed(2)}" y="1.4" width="${(L - 1.2).toFixed(2)}" height="1.2" fill="#000" opacity=".18"/>
+    ${planks}${nails}</g>`;
+}
+
+let staticKey = null, staticHTML = '';
+function buildStatic(b) {
+  let h = `<rect x="-400" y="-400" width="800" height="800" fill="url(#gOcean)" filter="url(#fWater)"/>`;
+  // Meeresfelder (feine Linien)
+  b.sea.forEach((s) => (h += `<polygon points="${HEXPTS_AT(s.x, s.y, 49)}" fill="#ffffff" fill-opacity=".03" stroke="#cfeefa" stroke-opacity=".18" stroke-width="1.2"/>`));
+  // Flachwasser und Strand
+  h += `<g filter="url(#fBlur)" opacity=".75">${b.hexes.map((hx) => `<polygon points="${HEXPTS_AT(hx.x, hx.y, 64)}" fill="#4fc3d6"/>`).join('')}</g>`;
+  h += `<g filter="url(#fBlur2)">${b.hexes.map((hx) => `<polygon points="${HEXPTS_AT(hx.x, hx.y, 55)}" fill="#ecd9a3"/>`).join('')}</g>`;
+  // Häfen: Holzstege + Schild
+  for (const hb of b.harbors) {
+    const s = b.sea[hb.sea], [v1, v2] = b.edges[hb.edge].v.map((v) => b.vertices[v]);
+    const cx = s.x * 0.72 + (v1.x + v2.x) / 2 * 0.28, cy = s.y * 0.72 + (v1.y + v2.y) / 2 * 0.28;
+    [v1, v2].forEach((v) => {
+      const ex = v.x + (cx - v.x) * 0.72, ey = v.y + (cy - v.y) * 0.72;
+      h += `<g filter="url(#fShadow)"><line x1="${v.x.toFixed(1)}" y1="${v.y.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="#5a3a1e" stroke-width="7" stroke-linecap="butt"/><line x1="${v.x.toFixed(1)}" y1="${v.y.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="#a87a4a" stroke-width="5" stroke-dasharray="2.2 .9"/></g>`;
+    });
+    const lbl = hb.type === 'any' ? '3:1' : '2:1';
+    const ic = hb.type === 'any' ? '⚓' : RI[hb.type].icon;
+    h += `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)})" filter="url(#fShadow)"><title>Hafen: ${hb.type === 'any' ? '3 gleiche gegen 1 beliebige' : '2 ' + RI[hb.type].name + ' gegen 1 beliebige'}</title><circle r="15.5" fill="url(#gPlank)" stroke="#3e2712" stroke-width="1.5"/><circle r="12.5" fill="#f3e6c8" stroke="#7a5230" stroke-width=".8"/><text y="-.5" text-anchor="middle" font-size="10.5">${ic}</text><text y="9.5" text-anchor="middle" font-size="8.5" font-weight="800" font-family="Georgia, serif" fill="#4a3218">${lbl}</text></g>`;
+  }
+  // Landschaften mit Struktur-Filter
+  h += `<g filter="url(#fTex)">`;
+  for (const hx of b.hexes) h += `<g transform="translate(${hx.x.toFixed(1)},${hx.y.toFixed(1)})" clip-path="url(#hexclip)">${terrainArt(hx.terrain, hx.id + 1)}</g>`;
+  h += `</g>`;
+  for (const hx of b.hexes) {
+    h += `<polygon points="${HEXPTS_AT(hx.x, hx.y, 49)}" fill="url(#gBevel)"/>`;
+    h += `<polygon points="${HEXPTS_AT(hx.x, hx.y, 49.5)}" fill="none" stroke="#e9d7a6" stroke-width="2.2" stroke-opacity=".9"/>`;
+    h += `<polygon points="${HEXPTS_AT(hx.x, hx.y, 47.6)}" fill="none" stroke="#000" stroke-width="1" stroke-opacity=".2"/>`;
+    if (hx.num) {
+      const hot = hx.num === 6 || hx.num === 8, pips = 6 - Math.abs(7 - hx.num);
+      h += `<g filter="url(#fShadow)"><circle cx="${hx.x.toFixed(1)}" cy="${hx.y.toFixed(1)}" r="15" fill="url(#gToken)" stroke="#8b7449" stroke-width="1"/></g>`;
+      h += `<circle cx="${hx.x.toFixed(1)}" cy="${hx.y.toFixed(1)}" r="12.6" fill="none" stroke="#c9b285" stroke-width=".6"/>`;
+      h += `<text x="${hx.x.toFixed(1)}" y="${(hx.y + 4.5).toFixed(1)}" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="${hot ? 16 : 14.5}" font-weight="700" fill="${hot ? '#b3261e' : '#2b2118'}">${hx.num}</text>`;
+      h += `<text x="${hx.x.toFixed(1)}" y="${(hx.y + 11.5).toFixed(1)}" text-anchor="middle" font-size="6.5" fill="${hot ? '#b3261e' : '#4a3f33'}">${'•'.repeat(pips)}</text>`;
+    }
+  }
+  return h;
+}
+
+function renderBoard() {
+  const b = state.board;
+  const mode = currentTargetMode();
+  const key = b.hexes.map((h) => h.terrain + h.num).join() + b.harbors.map((x) => x.edge + x.type).join();
+  if (key !== staticKey) { staticKey = key; staticHTML = buildStatic(b); }
+  let h = staticHTML;
+  for (const hx of b.hexes) {
+    if (state.dice && state.rolled && hx.num === state.dice[0] + state.dice[1] && state.ghost !== hx.id) h += `<polygon points="${HEXPTS_AT(hx.x, hx.y, 47)}" fill="#fff" fill-opacity=".12" stroke="#fff6c8" stroke-width="3.5"/>`;
+    if (state.ghost === hx.id) h += `<polygon points="${HEXPTS_AT(hx.x, hx.y, 48)}" fill="#141a22" fill-opacity=".38"/>` + robberSVG(hx.x + 23, hx.y + 16);
+  }
+  let roads = '';
+  for (const [e, o] of Object.entries(state.roads)) { const [a, c] = b.edges[e].v; roads += roadSVG(b.vertices[a], b.vertices[c], state.players[o].color); }
+  h += `<g filter="url(#fShadow)">${roads}</g>`;
+  const blds = Object.entries(state.buildings).sort((p, q) => b.vertices[p[0]].y - b.vertices[q[0]].y);
+  for (const [v, bd] of blds) { const V = b.vertices[v]; h += houseSVG(V.x, V.y + 1, bd.type, state.players[bd.owner].color); }
+  if (mode === 'pfad') for (const e of G.validPfad(state, mySeat)) {
+    const [a, c] = b.edges[e].v, A = b.vertices[a], C = b.vertices[c];
+    h += `<line class="target te" data-edge="${e}" x1="${A.x * 0.8 + C.x * 0.2}" y1="${A.y * 0.8 + C.y * 0.2}" x2="${C.x * 0.8 + A.x * 0.2}" y2="${C.y * 0.8 + A.y * 0.2}"/>`;
+  }
+  if (mode === 'huette') for (const v of G.validHuette(state, mySeat)) { const V = b.vertices[v]; h += `<circle class="target tv" data-vertex="${v}" cx="${V.x}" cy="${V.y}" r="8"/>`; }
+  if (mode === 'turm') for (const v of G.validTurm(state, mySeat)) { const V = b.vertices[v]; h += `<circle class="target tv" data-vertex="${v}" cx="${V.x}" cy="${V.y}" r="13" fill-opacity=".3"/>`; }
+  if (mode === 'ghost') for (const hx of b.hexes) if (hx.id !== state.ghost) h += `<circle class="target th" data-hex="${hx.id}" cx="${hx.x}" cy="${hx.y}" r="34"/>`;
+  $('board').innerHTML = h;
+}
+
+$('board').addEventListener('click', (ev) => {
+  const t = ev.target.closest('.target'); if (!t) return;
+  const mode = currentTargetMode();
+  if (t.dataset.edge !== undefined) send({ type: 'build_road', edge: Number(t.dataset.edge) });
+  else if (t.dataset.vertex !== undefined) send({ type: mode === 'turm' ? 'build_turm' : 'build_huette', vertex: Number(t.dataset.vertex) });
+  else if (t.dataset.hex !== undefined) send({ type: 'move_ghost', hex: Number(t.dataset.hex) });
+  if (state.phase === 'play' && !state.pending) buildMode = null;
+});
+
+const dieFace = (n) => '⚀⚁⚂⚃⚄⚅'[n - 1];
+function renderStatus() {
+  const s = state, cur = s.players[s.current], mine = s.current === mySeat;
+  let title = s.phase === 'ended' ? `🏆 ${esc(s.players[s.winner].name)} hat gewonnen!` : mine ? 'Du bist am Zug' : `${esc(cur.name)} ist am Zug`;
+  let hint = '';
+  if (s.phase === 'setup') hint = mine ? (s.setup.step === 'huette' ? (s.setup.idx >= s.players.length ? 'Setze deine 2. Hütte. Sie bringt dir sofort je 1 Rohstoff von jedem angrenzenden Landfeld.' : 'Setze deine 1. Hütte auf einen leuchtenden Eckpunkt.') : 'Setze einen Pfad an deine neue Hütte.') : 'Aufbauphase: Warte auf die anderen.';
+  else if (s.pending) {
+    const p = s.pending;
+    if (p.type === 'discard') hint = p.need[mySeat] ? `Du musst ${p.need[mySeat]} Karten abwerfen.` : 'Warte, bis alle abgeworfen haben …';
+    else if (p.type === 'ghost') hint = mine ? 'Klicke auf ein Feld, um den Räuber dorthin zu stellen.' : 'Der Räuber wird versetzt …';
+    else if (p.type === 'steal') hint = mine ? 'Wähle, wen du beklaust.' : 'Es wird geklaut …';
+    else if (p.type === 'freeRoads') hint = mine ? `Baue noch ${p.left} kostenlose${p.left === 1 ? 'n' : ''} Pfad${p.left === 1 ? '' : 'e'}.` : '';
+  } else if (s.phase === 'play' && mine) hint = s.rolled ? 'Baue, handle oder beende deinen Zug.' : 'Würfle zuerst (oder spiele einen Ritter).';
+  const dice = s.dice ? `<span class="dice">${dieFace(s.dice[0])}${dieFace(s.dice[1])}</span> <b>${s.dice[0] + s.dice[1]}</b>` : '';
+  $('status').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><span class="dot" style="background:${cur.color}"></span> ${title}<div class="hintline">${esc(hint)}</div></div><div>${dice}</div></div>`;
+}
+const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+function dieHTML(n) { return [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => `<div class="p ${PIPS[n].includes(i) ? 'on' : ''}"></div>`).join(''); }
+function animateDice(d) {
+  const o = $('diceOverlay');
+  o.classList.remove('hidden', 'fade');
+  o.innerHTML = `<div class="die roll" id="d1">${dieHTML(1)}</div><div class="die roll" id="d2" style="animation-delay:.08s">${dieHTML(1)}</div><div class="sum" id="dsum"></div>`;
+  let k = 0;
+  const spin = setInterval(() => {
+    k++;
+    $('d1').innerHTML = dieHTML(1 + Math.floor(Math.random() * 6));
+    $('d2').innerHTML = dieHTML(1 + Math.floor(Math.random() * 6));
+    if (k >= 9) {
+      clearInterval(spin);
+      $('d1').innerHTML = dieHTML(d[0]); $('d2').innerHTML = dieHTML(d[1]);
+      $('dsum').textContent = d[0] + d[1] === 7 ? '7 – der Räuber kommt!' : String(d[0] + d[1]);
+      clearTimeout(animateDice.h);
+      animateDice.h = setTimeout(() => { o.classList.add('fade'); setTimeout(() => o.classList.add('hidden'), 500); }, 1300);
+    }
+  }, 90);
+}
+let prevHand = null, prevHandSeat = null; const gainFx = {};
+function renderHand() {
+  const h = state.players[mySeat].hand;
+  const now = Date.now();
+  if (prevHand && prevHandSeat === mySeat) {
+    const newDice = state.diceV && state.diceV !== lastDiceV;
+    G.RES.forEach((r) => { if (h[r] > prevHand[r]) gainFx[r] = { n: h[r] - prevHand[r], start: now + (newDice ? 1100 : 0) }; });
+  }
+  prevHand = { ...h }; prevHandSeat = mySeat;
+  const fx = {};
+  G.RES.forEach((r) => { if (gainFx[r] && now - gainFx[r].start < 2400) fx[r] = { n: gainFx[r].n, delay: ((gainFx[r].start - now) / 1000).toFixed(2) + 's' }; });
+  $('hand').innerHTML = G.RES.map((r) => `<div class="res ${fx[r] ? 'gain' : ''}" style="animation-delay:${fx[r] ? fx[r].delay : '0s'}">${fx[r] ? `<span class="plus" style="animation-delay:${fx[r].delay};transform:scale(0)">+${fx[r].n}</span>` : ''}${resCardArt(r)}<div class="n">${h[r]}</div><div class="l">${RI[r].name}</div></div>`).join('');
+}
+function renderActions() {
+  const s = state, me = s.players[mySeat], mine = s.current === mySeat && s.phase === 'play' && !s.pending;
+  const can = (c) => mine && s.rolled && G.canPay(me.hand, c);
+  const btn = (id, label, c, enabled) => `<button data-act="${id}" class="${buildMode === id ? 'on' : ''}" ${enabled ? '' : 'disabled'}>${label}${c ? `<span class="c">${costStr(c)}</span>` : ''}</button>`;
+  let h = '';
+  h += btn('roll', '🎲 Würfeln', null, mine && !s.rolled);
+  h += btn('pfad', 'Pfad', G.COST.pfad, can(G.COST.pfad) && G.validPfad(s, mySeat).length > 0);
+  h += btn('huette', 'Hütte', G.COST.huette, can(G.COST.huette) && G.validHuette(s, mySeat).length > 0);
+  h += btn('turm', 'Turm', G.COST.turm, can(G.COST.turm) && G.validTurm(s, mySeat).length > 0);
+  h += btn('karte', 'Funkenkarte', G.COST.karte, can(G.COST.karte) && s.devDeck.length > 0);
+  h += btn('end', 'Zug beenden ➡️', null, mine && s.rolled);
+  if (buildMode) h += `<div class="hint" style="width:100%">Klicke auf einen leuchtenden Platz auf dem Brett. <a href="#" data-act="cancelbuild">Abbrechen</a></div>`;
+  $('actions').innerHTML = h;
+}
+$('actions').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-act]'); if (!b) return; ev.preventDefault();
+  const a = b.dataset.act;
+  if (a === 'roll') send({ type: 'roll' });
+  else if (a === 'end') send({ type: 'end_turn' });
+  else if (a === 'karte') send({ type: 'buy_dev' });
+  else if (a === 'cancelbuild') { buildMode = null; render(); }
+  else { buildMode = buildMode === a ? null : a; render(); }
+});
+
+function counterRow(sel, prefix) {
+  return '<div class="grid5">' + G.RES.map((r) => `<div class="counter">${RI[r].icon}<button data-c="${prefix}:${r}:-1">−</button><span>${sel[r]}</span><button data-c="${prefix}:${r}:1">+</button></div>`).join('') + '</div>';
+}
+function resSelect(id, val) { return `<select data-sel="${id}">${G.RES.map((r) => `<option value="${r}" ${r === val ? 'selected' : ''}>${RI[r].icon} ${RI[r].name}</option>`).join('')}</select>`; }
+
+function renderTrade() {
+  const s = state, me = s.players[mySeat], mine = s.current === mySeat && s.phase === 'play' && !s.pending && s.rolled;
+  let h = '<h3>Handel</h3>';
+  const t = s.trade;
+  if (t) {
+    const from = s.players[t.from];
+    h += `<div><b>${esc(from.name)}</b> bietet <b>${G.fmtRes(t.give)}</b> und möchte <b>${G.fmtRes(t.want)}</b>.</div>`;
+    if (t.from === mySeat) {
+      const others = s.players.map((p, i) => i).filter((i) => i !== mySeat);
+      h += '<div style="margin-top:6px">' + others.map((i) => {
+        const r = t.responses[i];
+        return `<div class="row" style="margin:3px 0"><span class="dot" style="background:${s.players[i].color}"></span>${esc(s.players[i].name)}: ${r === 'accept' ? '✅ nimmt an' : r === 'decline' ? '❌ lehnt ab' : '… überlegt'} ${r === 'accept' ? `<button class="small" data-trade="confirm:${i}">Tauschen</button>` : ''}</div>`;
+      }).join('') + '</div><div class="row"><button class="sec small" data-trade="cancel">Angebot zurückziehen</button></div>';
+    } else {
+      const r = t.responses[mySeat];
+      const ok = G.canPay(me.hand, t.want);
+      h += `<div class="row"><button class="small" data-trade="accept" ${ok ? '' : 'disabled'}>Annehmen</button><button class="sec small" data-trade="decline">Ablehnen</button> ${r ? (r === 'accept' ? '✅ angenommen' : '❌ abgelehnt') : ''}${ok ? '' : ' <span class="hint">(dir fehlen Karten)</span>'}</div>`;
+    }
+  }
+  if (mine && !t) {
+    h += `<div class="hint">Mit Mitspielern: Was gibst du?</div>${counterRow(tradeGive, 'give')}<div class="hint">Was willst du dafür?</div>${counterRow(tradeWant, 'want')}<div class="row"><button class="small" data-trade="propose">Angebot an alle senden</button></div>`;
+  }
+  if (mine) {
+    const rate = G.tradeRate(s, mySeat, bankGive);
+    h += `<hr style="margin:8px 0"><div class="row">⚓ Bank/Hafen: ${rate}× ${resSelect('bankGive', bankGive)} → 1× ${resSelect('bankGet', bankGet)} <button class="small" data-trade="bank" ${me.hand[bankGive] >= rate && bankGive !== bankGet ? '' : 'disabled'}>Tauschen</button></div><div class="hint">Deine Kurse: ${G.RES.map((r) => RI[r].icon + ' ' + G.tradeRate(s, mySeat, r) + ':1').join(' · ')}</div>`;
+  }
+  if (!t && !mine) h += '<div class="hint">Handeln kann, wer am Zug ist (nach dem Würfeln). Angebote erscheinen hier.</div>';
+  $('tradeCard').innerHTML = h;
+}
+document.addEventListener('click', (ev) => {
+  const c = ev.target.closest('[data-c]');
+  if (c) {
+    const [k, r, d] = c.dataset.c.split(':'); const sel = k === 'give' ? tradeGive : k === 'want' ? tradeWant : discardSel;
+    sel[r] = Math.max(0, sel[r] + Number(d));
+    if (k === 'give') sel[r] = Math.min(sel[r], state.players[mySeat].hand[r]);
+    if (k === 'disc') sel[r] = Math.min(sel[r], state.players[mySeat].hand[r]);
+    render(); return;
+  }
+  const t = ev.target.closest('[data-trade]');
+  if (t) {
+    const [k, arg] = t.dataset.trade.split(':');
+    if (k === 'propose') { send({ type: 'trade_propose', give: tradeGive, want: tradeWant }); tradeGive = G.emptyHand(); tradeWant = G.emptyHand(); }
+    else if (k === 'cancel') send({ type: 'trade_cancel' });
+    else if (k === 'confirm') send({ type: 'trade_confirm', with: Number(arg) });
+    else if (k === 'accept') send({ type: 'trade_respond', accept: true });
+    else if (k === 'decline') send({ type: 'trade_respond', accept: false });
+    else if (k === 'bank') send({ type: 'bank_trade', give: bankGive, get: bankGet });
+    return;
+  }
+  const d = ev.target.closest('[data-dev]');
+  if (d) { send({ type: 'play_dev', card: d.dataset.dev, res1: devRes1, res2: devRes2 }); return; }
+  const st = ev.target.closest('[data-steal]');
+  if (st) { send({ type: 'steal', target: Number(st.dataset.steal) }); return; }
+  const dc = ev.target.closest('[data-discard]');
+  if (dc) { send({ type: 'discard', cards: discardSel }); discardSel = G.emptyHand(); return; }
+  if (ev.target.closest('[data-skipfree]')) send({ type: 'skip_free' });
+});
+document.addEventListener('change', (ev) => {
+  const s = ev.target.dataset && ev.target.dataset.sel; if (!s) return;
+  if (s === 'bankGive') bankGive = ev.target.value; if (s === 'bankGet') bankGet = ev.target.value;
+  if (s === 'devRes1') devRes1 = ev.target.value; if (s === 'devRes2') devRes2 = ev.target.value;
+  render();
+});
+
+function renderDev() {
+  const s = state, me = s.players[mySeat];
+  let h = `<h3>Funkenkarten (${s.devDeck.length} im Stapel)</h3>`;
+  if (!me.dev.length) h += '<div class="hint">Noch keine. Kaufe welche für Überraschungen und Ruhmpunkte.</div>';
+  const mineTurn = s.current === mySeat && s.phase === 'play' && !s.pending;
+  me.dev.forEach((d) => {
+    const info = G.DEV[d.type];
+    const fresh = d.turn >= s.turnNo;
+    let playable = mineTurn && d.type !== 'ruhm' && !me.playedDevThisTurn && !fresh && (d.type === 'jaeger' || s.rolled);
+    let extra = '';
+    if (d.type === 'fund' && playable) extra = resSelect('devRes1', devRes1) + resSelect('devRes2', devRes2);
+    if (d.type === 'monopol' && playable) extra = resSelect('devRes1', devRes1);
+    h += `<div class="devc"><div class="t"><b>${info.name}</b><br>${info.text}${fresh && d.type !== 'ruhm' ? ' <i>(ab nächster Runde)</i>' : ''}</div>${extra}${d.type !== 'ruhm' ? `<button class="small" data-dev="${d.type}" ${playable ? '' : 'disabled'}>Spielen</button>` : ''}</div>`;
+  });
+  if (s.pending && s.pending.type === 'freeRoads' && s.current === mySeat) h += '<div class="row"><button class="sec small" data-skipfree="1">Restliche Gratis-Pfade verfallen lassen</button></div>';
+  $('devCard').innerHTML = h;
+}
+function renderPlayers() {
+  const s = state;
+  $('players').innerHTML = s.players.map((p, i) => {
+    const vp = i === mySeat ? G.totalVP(s, i) : G.publicVP(s, i);
+    const badges = (s.longest.owner === i ? `<span class="badge">🛤️ längster Pfad</span>` : '') + (s.army.owner === i ? `<span class="badge">⚔️ Rittermacht</span>` : '');
+    return `<div class="pl ${s.current === i ? 'cur' : ''} ${online[i] === false ? 'off' : ''}"><span class="dot" style="background:${p.color}"></span><div class="nm">${esc(p.name)}${i === mySeat ? ' (du)' : ''}${online[i] === false ? ' – offline' : ''}${badges}<div class="st">🃏 ${G.handSize(p.hand)} · ✨ ${p.dev.length} · ⚔️ ${p.jaeger} · 🛤️ ${G.roadLength(s, i)}</div></div><div class="vp" title="Ruhmpunkte">${vp}⭐</div></div>`;
+  }).join('') + `<div class="hint" style="margin-top:4px">Ziel: ${G.WIN}⭐. Ruhmesblätter anderer Spieler bleiben geheim.</div>`;
+}
+function renderLog() {
+  const el = $('log');
+  el.innerHTML = state.log.slice().reverse().map((l) => `<div>${esc(l)}</div>`).join('');
+}
+function renderModal() {
+  const s = state, root = $('modalRoot');
+  let h = '';
+  if (s.pending && s.pending.type === 'discard' && s.pending.need[mySeat]) {
+    const n = s.pending.need[mySeat], sel = G.handSize(discardSel);
+    h = `<div class="overlay"><div class="modal"><h2>🦹 Der Räuber kommt!</h2><p>Du hast zu viele Karten. Wirf <b>${n}</b> ab (gewählt: ${sel}).</p>${counterRow(discardSel, 'disc')}<div class="row"><button data-discard="1" ${sel === n ? '' : 'disabled'}>Abwerfen</button></div></div></div>`;
+  } else if (s.pending && s.pending.type === 'steal' && s.current === mySeat) {
+    h = `<div class="overlay"><div class="modal"><h2>Wen beklaust du?</h2><div class="row">${s.pending.candidates.map((c) => `<button data-steal="${c}" style="background:${s.players[c].color}">${esc(s.players[c].name)} (${G.handSize(s.players[c].hand)} Karten)</button>`).join('')}</div></div></div>`;
+  } else if (s.phase === 'ended') {
+    h = `<div class="overlay"><div class="modal" style="text-align:center"><h2>🏆 ${esc(s.players[s.winner].name)} gewinnt!</h2><p>${s.players.map((p, i) => `${esc(p.name)}: ${G.totalVP(s, i)}⭐`).join(' · ')}</p>${isHost ? '<button id="btnAgain">Neue Runde mit denselben Spielern</button>' : '<p class="hint">Der Gastgeber kann eine neue Runde starten.</p>'}</div></div>`;
+  }
+  root.innerHTML = h;
+  const again = $('btnAgain'); if (again) again.onclick = () => hostStart();
+}
+$('costs').innerHTML = `Pfad: ${costStr(G.COST.pfad)}<br>Hütte: ${costStr(G.COST.huette)}<br>Turm (aus Hütte): ${costStr(G.COST.turm)}<br>Funkenkarte: ${costStr(G.COST.karte)}`;
+
+// ---------------- Lobby-Buttons ----------------
+$('btnHost').onclick = () => startHost(false);
+$('btnJoin').onclick = startJoin;
+$('btnResume').onclick = () => startHost(true);
+$('btnStart').onclick = hostStart;
+$('btnCopy').onclick = () => {
+  const url = location.href.split('#')[0] + '#' + code;
+  const text = location.protocol.startsWith('http') ? url : code;
+  navigator.clipboard.writeText(text).then(() => toast(location.protocol.startsWith('http') ? 'Link kopiert!' : 'Code kopiert!'), () => toast(text));
+};
+window.__if = { get state() { return state; }, get seat() { return mySeat; }, send };
+})();
+</script>
+</body>
+</html>

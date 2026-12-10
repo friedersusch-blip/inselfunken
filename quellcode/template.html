@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inselfunken – Online-Siedlungsspiel</title>
+<style>
+  :root { --bg:#12324a; --panel:#f7f1e3; --ink:#2b2b2b; --accent:#e07a2e; --muted:#7b7465; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: radial-gradient(circle at 30% 20%, #1c4f6e, #0b2436); color: var(--ink); min-height: 100vh; }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 8px; padding: 7px 11px; background: var(--accent); color: #fff; font-weight: 600; }
+  button:disabled { background: #c9c0ad; color: #8a8270; cursor: not-allowed; }
+  button.sec { background: #e8dfcb; color: var(--ink); }
+  button.small { padding: 3px 8px; font-size: 13px; }
+  input, select { font: inherit; padding: 7px 9px; border: 1px solid #c9c0ad; border-radius: 8px; background: #fff; }
+  .hidden { display: none !important; }
+  .warnbox { background:#fff3cd; border:1px solid #e0b84a; border-radius:10px; padding:10px 12px; margin-bottom:14px; font-size:14px; line-height:1.45; }
+  /* Lobby */
+  #lobby { max-width: 460px; margin: 6vh auto; background: var(--panel); border-radius: 16px; padding: 26px; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+  #lobby h1 { margin: 0 0 2px; font-size: 34px; letter-spacing: .5px; }
+  #lobby .sub { color: var(--muted); margin-bottom: 18px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+  .row input { flex: 1; min-width: 120px; }
+  .code { font-size: 38px; font-weight: 800; letter-spacing: 6px; text-align: center; background: #fff; border-radius: 10px; padding: 8px; margin: 10px 0; }
+  .plist { list-style: none; padding: 0; margin: 8px 0; }
+  .plist li { padding: 6px 8px; background: #fff; margin: 4px 0; border-radius: 8px; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; flex: none; }
+  .hint { color: var(--muted); font-size: 14px; }
+  hr { border: 0; border-top: 1px solid #ddd2bb; margin: 16px 0; }
+  /* Spiel */
+  #game { display: flex; gap: 12px; padding: 10px; align-items: flex-start; }
+  #boardWrap { flex: 1 1 58%; min-width: 0; position: sticky; top: 10px; }
+  #board { border-radius: 18px; box-shadow: 0 10px 40px rgba(0,0,0,.5); width: 100%; height: auto; max-height: calc(100vh - 20px); display: block; }
+  #side { flex: 1 1 42%; max-width: 520px; display: flex; flex-direction: column; gap: 10px; }
+  .card { background: var(--panel); border-radius: 12px; padding: 10px 12px; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+  .card h3 { margin: 0 0 6px; font-size: 15px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+  #status { font-size: 17px; font-weight: 600; }
+  #status .hintline { font-weight: 400; font-size: 14px; color: var(--muted); margin-top: 3px; }
+  .dice { font-size: 30px; line-height: 1; }
+  .hand { display: flex; gap: 6px; flex-wrap: wrap; }
+  .res { background: #fff; border-radius: 10px; padding: 6px 8px; text-align: center; min-width: 62px; border: 2px solid transparent; }
+  .res .i { font-size: 24px; } .res { padding: 4px; } .res .n { font-weight: 800; font-size: 18px; } .res .l { font-size: 11px; color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .actions button { display: flex; flex-direction: column; align-items: flex-start; }
+  .actions button .c { font-size: 11px; font-weight: 400; opacity: .9; }
+  .actions button.on { outline: 3px solid #1f5a7d; }
+  .pl { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 8px; }
+  .pl.cur { background: #fff; box-shadow: inset 3px 0 0 var(--accent); }
+  .pl .nm { font-weight: 700; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pl .st { font-size: 13px; color: #555; white-space: nowrap; }
+  .vp { font-weight: 800; font-size: 18px; min-width: 34px; text-align: right; }
+  .badge { font-size: 11px; background: #ffe2b8; border-radius: 6px; padding: 1px 5px; margin-left: 4px; }
+  .off { opacity: .45; }
+  #log { max-height: 180px; overflow-y: auto; font-size: 13px; line-height: 1.45; }
+  .counter { display: flex; align-items: center; gap: 4px; background: #fff; border-radius: 8px; padding: 3px 5px; }
+  .counter span { min-width: 16px; text-align: center; font-weight: 700; }
+  .counter button { padding: 0 7px; font-size: 16px; background: #e8dfcb; color: #333; }
+  .grid5 { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+  .devc { display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 8px; padding: 6px 8px; margin: 4px 0; }
+  .devc .t { flex: 1; font-size: 13px; } .devc b { font-size: 14px; }
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 12px; }
+  .modal { background: var(--panel); border-radius: 16px; padding: 20px; max-width: 460px; width: 100%; box-shadow: 0 10px 40px rgba(0,0,0,.4); }
+
+  #diceOverlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; gap: 22px; pointer-events: none; z-index: 25; }
+  #diceOverlay .die { width: 78px; height: 78px; background: #fffdf6; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.45), inset 0 -5px 0 #e3d9c2; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 12px; }
+  #diceOverlay .die.roll { animation: tumble .9s cubic-bezier(.2,.7,.3,1); }
+  #diceOverlay .die .p { width: 13px; height: 13px; border-radius: 50%; background: #2b2b2b; align-self: center; justify-self: center; visibility: hidden; }
+  #diceOverlay .die .p.on { visibility: visible; }
+  #diceOverlay .sum { position: absolute; margin-top: 140px; font-size: 34px; font-weight: 900; color: #fff; text-shadow: 0 3px 10px rgba(0,0,0,.6); }
+  #diceOverlay.fade { transition: opacity .5s; opacity: 0; }
+  @keyframes tumble { 0% { transform: translate(-160px, -260px) rotate(-540deg) scale(.6); } 60% { transform: translate(10px, 10px) rotate(20deg) scale(1.08); } 80% { transform: translate(-4px, -6px) rotate(-6deg); } 100% { transform: none; } }
+  .res { position: relative; }
+  .res.gain { animation: glow 1.6s ease-out; }
+  .res .plus { position: absolute; top: -10px; right: -6px; background: #2f9e4f; color: #fff; font-weight: 800; font-size: 13px; border-radius: 10px; padding: 1px 7px; animation: pop 2.4s ease-out forwards; }
+  @keyframes glow { 0%, 40% { border-color: #2f9e4f; box-shadow: 0 0 14px #2f9e4f; } 100% { border-color: transparent; box-shadow: none; } }
+  @keyframes pop { 0% { transform: scale(0); opacity: 0; } 15% { transform: scale(1.25); opacity: 1; } 30% { transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
+  #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #2b2b2b; color: #fff; padding: 10px 16px; border-radius: 10px; z-index: 30; max-width: 90vw; }
+  .costs { font-size: 13px; line-height: 1.6; }
+  svg .target { cursor: pointer; }
+  svg .tv { fill: rgba(255,255,255,.85); stroke: #1f5a7d; stroke-width: 2.5; animation: pulse 1.1s infinite; }
+  svg .te { stroke: rgba(255,255,255,.9); stroke-width: 9; stroke-linecap: round; stroke-dasharray: 4 6; animation: pulse 1.1s infinite; }
+  svg .th { fill: rgba(255,255,255,.25); stroke: #fff; stroke-width: 3; }
+  svg .th:hover { fill: rgba(255,255,255,.5); }
+  svg .te:hover, svg .tv:hover { stroke: #e07a2e; }
+  @keyframes pulse { 50% { opacity: .45; } }
+  @media (max-width: 860px) {
+    #game { flex-direction: column; padding: 6px; }
+    #boardWrap { position: static; width: 100%; }
+    #side { max-width: none; width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<div id="lobby">
+  <h1>🌋 Inselfunken</h1>
+  <div class="sub">Sammle Rohstoffe, baue Pfade, Hütten und Türme – wer zuerst 10 Ruhmpunkte hat, gewinnt. 2 bis 4 Spieler, jeder an seinem eigenen Gerät.</div>
+  <div id="lobbyStart">
+    <div class="row"><input id="nameIn" maxlength="16" placeholder="Dein Name"></div>
+    <div class="row"><button id="btnHost">Neues Spiel erstellen</button></div>
+    <hr>
+    <div class="row"><input id="codeIn" maxlength="5" placeholder="Spielcode" style="text-transform:uppercase"><button id="btnJoin">Beitreten</button></div>
+    <div id="resumeBox" class="hidden"><hr><div class="row"><button class="sec" id="btnResume">Mein laufendes Spiel als Gastgeber fortsetzen</button></div></div>
+    <div class="hint" id="lobbyMsg"></div>
+  </div>
+  <div id="lobbyWait" class="hidden">
+    <div class="hint" id="waitRole"></div>
+    <div class="code" id="codeShow"></div>
+    <div class="row" id="inviteRow"><button class="sec" id="btnCopy">Einladungslink kopieren</button></div>
+    <ul class="plist" id="lobbyPlayers"></ul>
+    <div class="row"><button id="btnStart" class="hidden">Spiel starten</button></div>
+    <div class="hint" id="waitMsg"></div>
+  </div>
+</div>
+
+<div id="game" class="hidden">
+  <div id="boardWrap"><svg id="board" viewBox="-312 -298 624 596"></svg></div>
+  <div id="side">
+    <div class="card" id="status"></div>
+    <div class="card"><h3>Deine Rohstoffe</h3><div class="hand" id="hand"></div></div>
+    <div class="card"><h3>Aktionen</h3><div class="actions" id="actions"></div></div>
+    <div class="card" id="tradeCard"></div>
+    <div class="card" id="devCard"></div>
+    <div class="card"><h3>Spieler</h3><div id="players"></div></div>
+    <div class="card"><h3>Chronik</h3><div id="log"></div></div>
+    <div class="card costs"><h3>Baukosten & Regeln</h3>
+      <div id="costs"></div>
+      <div class="hint" style="margin-top:6px">Hütte = 1 Punkt, Turm = 2 Punkte, längster Pfad (ab 5) und größte Rittermacht (ab 3) je 2 Punkte. Hütten brauchen Abstand von einem Feld zu jeder anderen Hütte. Bei einer 7 kommt der Räuber: Wer mehr als 7 Karten hat, wirft die Hälfte ab, dann wird der Räuber versetzt und blockiert sein Feld. Tauschen mit der Bank: 4 gleiche gegen 1. Mit einer Hütte oder einem Turm an einem Hafen: 3:1 (❓-Hafen) oder 2:1 für den abgebildeten Rohstoff.</div>
+    </div>
+  </div>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toast" class="hidden"></div>
+<div id="diceOverlay" class="hidden"></div>
+
+<script>/*PEERJS*/</script>
+<script>/*GAME*/</script>
+<script>
+(() => {
+'use strict';
+const G = Game;
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const PREFIX = 'inselfunken-v1-';
+const mem = {};
+const store = {
+  get(k) { try { return window.localStorage.getItem(k); } catch (e) { return k in mem ? mem[k] : null; } },
+  set(k, v) { try { window.localStorage.setItem(k, v); } catch (e) { mem[k] = v; } },
+};
+let sandboxed = false; try { window.localStorage.getItem('x'); } catch (e) { sandboxed = true; }
+if (sandboxed || typeof Peer === 'undefined') {
+  const w = document.createElement('div');
+  w.className = 'warnbox';
+  w.innerHTML = '<b>⚠️ Diese Vorschau kann keine Verbindung aufbauen.</b><br>Lade die Datei <b>inselfunken.html</b> herunter und öffne sie direkt im Browser (Chrome, Firefox, Edge oder Safari), zum Beispiel per Doppelklick im Download-Ordner.';
+  document.getElementById('lobby').prepend(w);
+}
+const params = new URLSearchParams(location.search);
+function peerOptions() {
+  const ps = params.get('ps');
+  if (!ps) return { debug: 1 };
+  const [host, port, path] = ps.split(':');
+  return { host, port: Number(port), path: path || '/', secure: false, debug: 1 };
+}
+const token = store.get('if-token') || Math.random().toString(36).slice(2) + Date.now().toString(36);
+store.set('if-token', token);
+
+let peer = null, isHost = false, code = null, mySeat = null;
+let state = null;          // Spielstand
+let lobby = [];            // Host: [{name, token, conn}]
+let hostConn = null;       // Client: Verbindung zum Host
+let buildMode = null;      // 'pfad' | 'huette' | 'turm'
+let tradeGive = G.emptyHand(), tradeWant = G.emptyHand();
+let discardSel = G.emptyHand();
+let bankGive = 'holz', bankGet = 'erz';
+let devRes1 = 'holz', devRes2 = 'holz';
+let lastDiceV = null, lastTurnSeen = null;
+
+function toast(msg, ms = 2600) {
+  const t = $('toast'); t.textContent = msg; t.classList.remove('hidden');
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), ms);
+}
+function genCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = ''; for (let i = 0; i < 5; i++) c += A[Math.floor(Math.random() * A.length)]; return c; }
+function myName() { const n = $('nameIn').value.trim().slice(0, 16); if (n) store.set('if-name', n); return n; }
+$('nameIn').value = store.get('if-name') || '';
+const hashCode = location.hash.replace('#', '').toUpperCase();
+if (hashCode) $('codeIn').value = hashCode;
+const saved = (() => { try { return JSON.parse(store.get('if-hostgame') || 'null'); } catch (e) { return null; } })();
+if (saved && saved.state && saved.state.phase !== 'ended') $('resumeBox').classList.remove('hidden');
+
+// ---------------- Host ----------------
+function saveHost() {
+  if (!isHost) return;
+  store.set('if-hostgame', JSON.stringify({ code, state, seats: lobby.map((p) => ({ name: p.name, token: p.token })) }));
+}
+function startHost(resume) {
+  const name = resume ? null : myName();
+  if (!resume && !name) return toast('Bitte gib zuerst deinen Namen ein.');
+  isHost = true;
+  if (resume) { code = saved.code; state = saved.state; lobby = saved.seats.map((p) => ({ ...p, conn: null })); mySeat = lobby.findIndex((p) => p.token === token); if (mySeat < 0) mySeat = 0; }
+  else { code = genCode(); lobby = [{ name, token, conn: null }]; mySeat = 0; state = null; }
+  $('lobbyMsg').textContent = 'Verbinde mit dem Vermittlungsdienst …';
+  if (typeof Peer === 'undefined') { $('lobbyMsg').textContent = 'Die Verbindungs-Bibliothek fehlt. Öffne die Datei direkt im Browser.'; return; }
+  try { peer = new Peer(PREFIX + code, peerOptions()); } catch (e) { $('lobbyMsg').textContent = 'Fehler: ' + e.message; return; }
+  watchdog();
+  peer.on('open', () => { clearTimeout(watchdog.h); showWait(); if (state) { showGame(); render(); } });
+  peer.on('error', (e) => {
+    if (e.type === 'unavailable-id' && !resume) { peer.destroy(); startHost(false); return; }
+    if (e.type === 'unavailable-id') { $('lobbyMsg').textContent = 'Der Code ist noch belegt. Warte 30 Sekunden und versuche es erneut.'; return; }
+    console.warn(e); clearTimeout(watchdog.h); $('lobbyMsg').textContent = 'Verbindungsfehler (' + e.type + '). Prüfe die Internetverbindung und versuche es erneut.'; toast('Verbindungsfehler: ' + e.type);
+  });
+  peer.on('disconnected', () => { setTimeout(() => { try { peer.reconnect(); } catch (e) {} }, 1500); });
+  peer.on('connection', (conn) => {
+    conn.on('data', (m) => hostReceive(conn, m));
+    conn.on('close', () => { const p = lobby.find((x) => x.conn === conn); if (p) { p.conn = null; broadcast(); } });
+  });
+}
+function watchdog() {
+  clearTimeout(watchdog.h);
+  watchdog.h = setTimeout(() => { $('lobbyMsg').textContent = 'Keine Verbindung zum Vermittlungsdienst nach 12 Sekunden. Öffne die Datei direkt im Browser (nicht in einer Vorschau) und prüfe, ob das WLAN Verbindungen blockiert.'; }, 12000);
+}
+function hostReceive(conn, m) {
+  if (!m || typeof m !== 'object') return;
+  if (m.t === 'join') {
+    const name = String(m.name || '').trim().slice(0, 16) || 'Gast';
+    let seat = lobby.findIndex((p) => p.token === m.token);
+    if (seat < 0 && state) seat = lobby.findIndex((p) => !p.conn && p.token !== token && p.name.toLowerCase() === name.toLowerCase());
+    if (seat < 0) {
+      if (state) { conn.send({ t: 'reject', msg: 'Das Spiel läuft schon. Tritt mit demselben Namen bei, um deinen Platz zurückzubekommen.' }); return; }
+      if (lobby.length >= 4) { conn.send({ t: 'reject', msg: 'Das Spiel ist schon voll (4 Spieler).' }); return; }
+      lobby.push({ name, token: m.token, conn }); seat = lobby.length - 1;
+    } else { lobby[seat].conn = conn; lobby[seat].token = m.token; }
+    conn.send({ t: 'welcome', seat, code });
+    broadcast(); return;
+  }
+  const seat = lobby.findIndex((p) => p.conn === conn);
+  if (seat < 0) return;
+  if (m.t === 'act') hostAct(seat, m.a, conn);
+}
+function hostAct(seat, a, conn) {
+  if (!state) return;
+  const err = G.apply(state, seat, a);
+  if (err) { if (conn) conn.send({ t: 'err', msg: err }); else toast(err); return; }
+  broadcast();
+}
+function broadcast() {
+  const online = lobby.map((p, i) => i === mySeat || !!(p.conn && p.conn.open));
+  const msg = state ? { t: 'state', s: state, online } : { t: 'lobby', players: lobby.map((p) => p.name), online };
+  lobby.forEach((p) => { if (p.conn && p.conn.open) { try { p.conn.send(msg); } catch (e) {} } });
+  saveHost();
+  receive(msg);
+}
+function hostStart() {
+  if (lobby.length < 2) return toast('Mindestens 2 Spieler.');
+  state = G.newGame(lobby.map((p) => p.name));
+  state.log.push('🌋 Willkommen auf der Insel! Jeder setzt reihum 2 Hütten mit je einem Pfad. Die zweite Hütte bringt erste Rohstoffe.');
+  broadcast();
+}
+
+// ---------------- Client ----------------
+function startJoin() {
+  const name = myName();
+  if (!name) return toast('Bitte gib zuerst deinen Namen ein.');
+  const c = $('codeIn').value.trim().toUpperCase();
+  if (c.length !== 5) return toast('Der Spielcode hat 5 Zeichen.');
+  code = c; isHost = false;
+  $('lobbyMsg').textContent = 'Verbinde …';
+  if (!peer || peer.destroyed) {
+    if (typeof Peer === 'undefined') { $('lobbyMsg').textContent = 'Die Verbindungs-Bibliothek fehlt. Öffne die Datei direkt im Browser.'; return; }
+    peer = new Peer(undefined, peerOptions());
+    watchdog();
+    peer.on('open', () => { clearTimeout(watchdog.h); connectToHost(); });
+    peer.on('error', (e) => {
+      if (e.type === 'peer-unavailable') { $('lobbyMsg').textContent = 'Kein Spiel mit diesem Code gefunden. Ist der Gastgeber noch online?'; showReconnect(); return; }
+      console.warn(e); toast('Verbindungsfehler: ' + e.type);
+    });
+    peer.on('disconnected', () => { setTimeout(() => { try { peer.reconnect(); } catch (e) {} }, 1500); });
+  } else connectToHost();
+}
+function connectToHost() {
+  hostConn = peer.connect(PREFIX + code, { reliable: true });
+  hostConn.on('open', () => hostConn.send({ t: 'join', name: store.get('if-name'), token }));
+  hostConn.on('data', (m) => {
+    if (!m || typeof m !== 'object') return;
+    if (m.t === 'welcome') { mySeat = m.seat; hideReconnect(); showWait(); }
+    else if (m.t === 'reject') { $('lobbyMsg').textContent = m.msg; toast(m.msg, 5000); }
+    else if (m.t === 'err') toast(m.msg);
+    else receive(m);
+  });
+  hostConn.on('close', () => { toast('Verbindung zum Gastgeber verloren.', 5000); showReconnect(); });
+}
+function showReconnect() {
+  if ($('reconBtn')) return;
+  const b = document.createElement('button'); b.id = 'reconBtn'; b.textContent = '🔄 Neu verbinden';
+  b.style.cssText = 'position:fixed;top:10px;right:10px;z-index:40';
+  b.onclick = () => { b.remove(); connectToHost(); };
+  document.body.appendChild(b);
+}
+function hideReconnect() { const b = $('reconBtn'); if (b) b.remove(); }
+
+function send(a) {
+  if (isHost) hostAct(mySeat, a, null);
+  else if (hostConn && hostConn.open) hostConn.send({ t: 'act', a });
+  else toast('Keine Verbindung zum Gastgeber.');
+}
+
+// ---------------- Empfang & Ansicht ----------------
+let online = [];
+function receive(m) {
+  online = m.online || online;
+  if (m.t === 'lobby') { renderLobby(m.players); return; }
+  if (m.t === 'state') {
+    const prevTurn = state && state.current, prevPhase = state && state.phase;
+    state = m.s; showGame();
+    if (state.current !== prevTurn || state.phase !== prevPhase) buildMode = null;
+    if (state.trade == null) {/* nichts */}
+    render();
+  }
+}
+function showWait() {
+  $('lobbyStart').classList.add('hidden'); $('lobbyWait').classList.remove('hidden');
+  $('codeShow').textContent = code;
+  $('waitRole').textContent = isHost ? 'Dein Spielcode – schicke ihn deinen Mitspielern:' : 'Verbunden mit Spiel:';
+  $('btnStart').classList.toggle('hidden', !isHost);
+  $('waitMsg').textContent = isHost ? 'Sobald alle drin sind, starte das Spiel. Lass diesen Tab offen, solange ihr spielt.' : 'Warte, bis der Gastgeber das Spiel startet …';
+}
+function renderLobby(names) {
+  $('lobbyPlayers').innerHTML = names.map((n, i) => `<li><span class="dot" style="background:${['#e0483e', '#3b7dd8', '#2f9e4f', '#f08c1a'][i]}"></span>${esc(n)}${i === 0 ? ' <span class="badge">Gastgeber</span>' : ''}${i === mySeat ? ' <span class="badge">du</span>' : ''}${online[i] === false ? ' <span class="hint">(offline)</span>' : ''}</li>`).join('');
+}
+function showGame() { $('lobby').classList.add('hidden'); $('game').classList.remove('hidden'); }
+
+const RI = G.RES_INFO;
+const costStr = (c) => Object.keys(c).map((r) => (c[r] > 1 ? c[r] : '') + RI[r].icon).join(' ');
+
+function currentTargetMode() {
+  if (!state || state.current !== mySeat || state.phase === 'ended') return null;
+  if (state.phase === 'setup') return state.setup.step === 'huette' ? 'huette' : 'pfad';
+  if (state.pending) {
+    if (state.pending.type === 'ghost') return 'ghost';
+    if (state.pending.type === 'freeRoads') return 'pfad';
+    return null;
+  }
+  return buildMode;
+}
+
+function render() {
+  if (!state) return;
+  renderBoard(); renderStatus(); renderHand(); renderActions(); renderTrade(); renderDev(); renderPlayers(); renderLog(); renderModal();
+  if (state.diceV !== lastDiceV) { if (lastDiceV !== null && state.dice) animateDice(state.dice); lastDiceV = state.diceV || null; if (lastDiceV === null) lastDiceV = 0; }
+  if (state.current === mySeat && lastTurnSeen !== state.turnNo && state.phase === 'play') { lastTurnSeen = state.turnNo; toast('Du bist dran! 🎲'); }
+}
+
+
+// ---------------- Realistische Spielfeld-Grafik (eigene SVG-Zeichnungen) ----------------
+const HEXPTS = (r) => [0, 1, 2, 3, 4, 5].map((i) => { const a = Math.PI / 180 * (60 * i - 30); return (r * Math.cos(a)).toFixed(1) + ',' + (r * Math.sin(a)).toFixed(1); }).join(' ');
+const HEXPTS_AT = (x, y, r) => [0, 1, 2, 3, 4, 5].map((i) => { const a = Math.PI / 180 * (60 * i - 30); return (x + r * Math.cos(a)).toFixed(1) + ',' + (y + r * Math.sin(a)).toFixed(1); }).join(' ');
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const f = (c) => Math.max(0, Math.min(255, Math.round(amt < 0 ? c * (1 + amt) : c + (255 - c) * amt)));
+  return '#' + [f(r), f(g), f(b)].map((c) => c.toString(16).padStart(2, '0')).join('');
+}
+// Streupunkte innerhalb des Sechsecks, optional mit freiem Platz für den Zahlenchip
+function scatter(rand, n, hole, minD) {
+  const pts = [];
+  for (let k = 0; pts.length < n && k < n * 60; k++) {
+    const x = (rand() * 2 - 1) * 41, y = (rand() * 2 - 1) * 45;
+    if (Math.abs(y) > 46 - Math.abs(x) * 0.577) continue;
+    if (hole && Math.hypot(x, y) < hole) continue;
+    if (pts.some((p) => Math.hypot(p[0] - x, p[1] - y) < minD)) continue;
+    pts.push([x, y]);
+  }
+  return pts.sort((a, b) => a[1] - b[1]);
+}
+const DEFS = `
+<filter id="fTex" x="-5%" y="-5%" width="110%" height="110%">
+  <feTurbulence type="fractalNoise" baseFrequency=".55" numOctaves="2" seed="7" result="n"/>
+  <feDiffuseLighting in="n" lighting-color="#fff" surfaceScale=".7" result="l"><feDistantLight azimuth="225" elevation="62"/></feDiffuseLighting>
+  <feComposite in="l" in2="SourceGraphic" operator="arithmetic" k1="1.13" k2="0" k3="0" k4="0" result="lit"/>
+  <feComposite in="lit" in2="SourceGraphic" operator="in"/>
+</filter>
+<filter id="fWater" x="0" y="0" width="100%" height="100%">
+  <feTurbulence type="fractalNoise" baseFrequency=".012 .05" numOctaves="4" seed="3" result="n"/>
+  <feDiffuseLighting in="n" lighting-color="#fff" surfaceScale="4" result="l"><feDistantLight azimuth="235" elevation="50"/></feDiffuseLighting>
+  <feComposite in="l" in2="SourceGraphic" operator="arithmetic" k1="1.25" k2="0" k3="0" k4="0" result="lit"/>
+  <feComposite in="lit" in2="SourceGraphic" operator="in"/>
+</filter>
+<filter id="fShadow" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="1.6" dy="2.4" stdDeviation="1.4" flood-color="#000" flood-opacity=".55"/></filter>
+<filter id="fSoft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="1.2"/></filter>
+<filter id="fBlur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="7"/></filter>
+<filter id="fBlur2" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2"/></filter>
+<radialGradient id="gOcean" cx="50%" cy="50%" r="65%"><stop offset="0" stop-color="#2f93c4"/><stop offset=".55" stop-color="#1c6d9e"/><stop offset="1" stop-color="#0b3a5e"/></radialGradient>
+<linearGradient id="gBevel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient>
+<linearGradient id="gWald" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3f7a35"/><stop offset="1" stop-color="#244f22"/></linearGradient>
+<linearGradient id="gHuegel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d98d58"/><stop offset="1" stop-color="#a9552f"/></linearGradient>
+<linearGradient id="gWeide" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a9d86c"/><stop offset="1" stop-color="#6fae45"/></linearGradient>
+<linearGradient id="gFeld" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f2d572"/><stop offset="1" stop-color="#d4a23a"/></linearGradient>
+<linearGradient id="gGebirge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9ea39a"/><stop offset="1" stop-color="#6e7368"/></linearGradient>
+<linearGradient id="gWueste" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3e1ae"/><stop offset="1" stop-color="#d7bb7f"/></linearGradient>
+<linearGradient id="gConifer" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4c9a4a"/><stop offset=".5" stop-color="#2c6b30"/><stop offset="1" stop-color="#173f1c"/></linearGradient>
+<radialGradient id="gLeaf" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#7cbc55"/><stop offset=".6" stop-color="#3e7f32"/><stop offset="1" stop-color="#25521f"/></radialGradient>
+<linearGradient id="gRockL" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b8bcc2"/><stop offset="1" stop-color="#868b93"/></linearGradient>
+<linearGradient id="gRockD" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6c717a"/><stop offset="1" stop-color="#454950"/></linearGradient>
+<linearGradient id="gSnow" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#cfd8e3"/></linearGradient>
+<radialGradient id="gWool" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#cfcabd"/></radialGradient>
+<linearGradient id="gBrick" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9623c"/><stop offset="1" stop-color="#8b3a20"/></linearGradient>
+<radialGradient id="gPit" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#6e2f17"/><stop offset="1" stop-color="#a24d2a"/></radialGradient>
+<linearGradient id="gDune" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6e6b8"/><stop offset="1" stop-color="#c9a865"/></linearGradient>
+<radialGradient id="gToken" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fffaf0"/><stop offset=".8" stop-color="#efe1bf"/><stop offset="1" stop-color="#d5c093"/></radialGradient>
+<linearGradient id="gPlank" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a87a4a"/><stop offset="1" stop-color="#6b4626"/></linearGradient>
+<clipPath id="hexclip"><polygon points="${HEXPTS(49)}"/></clipPath>`;
+
+function conifer(x, y, s) {
+  return `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${s.toFixed(2)})"><ellipse cx="4" cy="9" rx="8" ry="3" fill="#000" opacity=".3" filter="url(#fSoft)"/><rect x="-1.3" y="4" width="2.6" height="6" fill="#4a2f17"/><polygon points="0,-6 -8,7 8,7" fill="url(#gConifer)"/><polygon points="0,-12 -6.5,1 6.5,1" fill="url(#gConifer)"/><polygon points="0,-17 -4.5,-5 4.5,-5" fill="url(#gConifer)"/></g>`;
+}
+function leafTree(x, y, s) {
+  return `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${s.toFixed(2)})"><ellipse cx="4" cy="8" rx="8" ry="3" fill="#000" opacity=".3" filter="url(#fSoft)"/><rect x="-1.2" y="1" width="2.4" height="7" fill="#4a2f17"/><circle cx="0" cy="-3" r="7" fill="url(#gLeaf)"/><circle cx="-4" cy="0" r="4.5" fill="url(#gLeaf)"/><circle cx="4" cy="0" r="4.5" fill="url(#gLeaf)"/></g>`;
+}
+function sheep(x, y, f) {
+  return `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${f},1)"><ellipse cx="2" cy="7" rx="8" ry="2.2" fill="#000" opacity=".3" filter="url(#fSoft)"/><line x1="-3.5" y1="3" x2="-3.5" y2="7" stroke="#2b2b2b" stroke-width="1.4"/><line x1="3" y1="3" x2="3" y2="7" stroke="#2b2b2b" stroke-width="1.4"/><ellipse cx="0" cy="0" rx="7" ry="4.8" fill="url(#gWool)"/><circle cx="-3" cy="-2" r="2.6" fill="#fff" opacity=".7"/><ellipse cx="7.2" cy="-1.6" rx="2.6" ry="2" fill="#2e2a26"/><ellipse cx="6.5" cy="-3.2" rx="1.2" ry=".7" fill="#2e2a26"/></g>`;
+}
+function wheat(x, y, s) {
+  let g = `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${s.toFixed(2)})"><line x1="0" y1="7" x2="0" y2="-5" stroke="#9c6f1c" stroke-width="1"/>`;
+  for (let i = 0; i < 4; i++) g += `<ellipse cx="-1.5" cy="${-4.5 + i * 2.6}" rx="1.3" ry="2.1" fill="#d39b25" transform="rotate(-25 -1.5 ${-4.5 + i * 2.6})"/><ellipse cx="1.5" cy="${-4.5 + i * 2.6}" rx="1.3" ry="2.1" fill="#b9821c" transform="rotate(25 1.5 ${-4.5 + i * 2.6})"/>`;
+  return g + `</g>`;
+}
+function mountain(x, y, s, snow) {
+  return `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${s.toFixed(2)})"><ellipse cx="6" cy="13" rx="22" ry="4" fill="#000" opacity=".3" filter="url(#fSoft)"/><polygon points="-2,-22 -22,13 4,13" fill="url(#gRockL)"/><polygon points="-2,-22 4,13 22,13" fill="url(#gRockD)"/><polyline points="-2,-22 -6,-6 -3,4" stroke="#5c6168" stroke-width=".8" fill="none" opacity=".7"/>${snow ? `<polygon points="-2,-22 -9,-9 -5,-11 -2,-7 1,-11 5,-8" fill="url(#gSnow)"/>` : ''}</g>`;
+}
+function rock(x, y, s) {
+  return `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${s.toFixed(2)})"><ellipse cx="1.5" cy="3" rx="5" ry="1.6" fill="#000" opacity=".3"/><path d="M-4,2 L-3,-2 L0,-3.5 L3.5,-1.5 L4,2 Z" fill="url(#gRockL)" stroke="#555" stroke-width=".4"/></g>`;
+}
+function brickStack(x, y, s) {
+  let g = `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${s.toFixed(2)})"><ellipse cx="2" cy="7" rx="12" ry="2.5" fill="#000" opacity=".35" filter="url(#fSoft)"/>`;
+  [[-8, 2], [0, 2], [8, 2], [-4, -2.6], [4, -2.6], [0, -7.2]].forEach(([bx, by]) => (g += `<rect x="${bx - 3.9}" y="${by}" width="7.8" height="4.6" rx=".5" fill="url(#gBrick)" stroke="#5e2612" stroke-width=".6"/>`));
+  return g + '</g>';
+}
+function terrainArt(t, seed = 1, hole = 18) {
+  const R = rng(seed * 9973 + t.length * 31);
+  let g = '';
+  switch (t) {
+    case 'wald': {
+      g += `<rect x="-55" y="-55" width="110" height="110" fill="url(#gWald)"/>`;
+      for (let i = 0; i < 6; i++) g += `<ellipse cx="${(R() * 80 - 40).toFixed(1)}" cy="${(R() * 90 - 45).toFixed(1)}" rx="${10 + R() * 12}" ry="${6 + R() * 6}" fill="#1d4220" opacity=".35"/>`;
+      scatter(R, 22, hole, 8.5).forEach(([x, y]) => (g += R() < 0.72 ? conifer(x, y, 0.75 + R() * 0.45) : leafTree(x, y, 0.7 + R() * 0.35)));
+      return g;
+    }
+    case 'huegel': {
+      g += `<rect x="-55" y="-55" width="110" height="110" fill="url(#gHuegel)"/>`;
+      for (let i = 0; i < 7; i++) { const yy = -44 + i * 14; g += `<path d="M-55,${yy} q18,-${4 + R() * 6} 36,0 t36,0 t36,0" stroke="#8a4222" stroke-width="1.2" fill="none" opacity=".45"/><path d="M-55,${yy + 1.6} q18,-${4 + R() * 6} 36,0 t36,0 t36,0" stroke="#f0b07c" stroke-width=".8" fill="none" opacity=".35"/>`; }
+      const pit = scatter(R, 1, hole + 6, 1)[0] || [0, 30];
+      g += `<ellipse cx="${pit[0]}" cy="${pit[1]}" rx="13" ry="7" fill="url(#gPit)"/><ellipse cx="${pit[0]}" cy="${pit[1] - 1}" rx="13" ry="7" fill="none" stroke="#e7a072" stroke-width="1" opacity=".6"/>`;
+      scatter(R, 4, hole + 2, 20).forEach(([x, y]) => { if (Math.hypot(x - pit[0], y - pit[1]) > 14) g += brickStack(x, y, 0.7 + R() * 0.25); });
+      scatter(R, 5, hole, 10).forEach(([x, y]) => (g += `<circle cx="${x}" cy="${y}" r="2.4" fill="#5d7d33" opacity=".9"/>`));
+      return g;
+    }
+    case 'weide': {
+      g += `<rect x="-55" y="-55" width="110" height="110" fill="url(#gWeide)"/>`;
+      for (let i = 0; i < 7; i++) g += `<ellipse cx="${(R() * 80 - 40).toFixed(1)}" cy="${(R() * 90 - 45).toFixed(1)}" rx="${8 + R() * 14}" ry="${5 + R() * 7}" fill="${R() < .5 ? '#5f9b3a' : '#c2e389'}" opacity=".35"/>`;
+      for (let i = 0; i < 30; i++) { const x = R() * 84 - 42, y = R() * 92 - 46; g += `<path d="M${x.toFixed(1)},${y.toFixed(1)} l-1,-3 M${x.toFixed(1)},${y.toFixed(1)} l0,-3.5 M${x.toFixed(1)},${y.toFixed(1)} l1,-3" stroke="#4f8a2e" stroke-width=".7"/>`; }
+      for (let i = 0; i < 14; i++) g += `<circle cx="${(R() * 84 - 42).toFixed(1)}" cy="${(R() * 92 - 46).toFixed(1)}" r=".9" fill="${R() < .5 ? '#fff' : '#f4d03f'}"/>`;
+      g += `<g opacity=".9"><path d="M-38,-30 L-8,-40" stroke="#6b4a2a" stroke-width="1.2"/>${[-38, -28, -18, -8].map((x, i) => `<rect x="${x - .8}" y="${-30 - i * 3.3 - 4}" width="1.6" height="5" fill="#5a3d22"/>`).join('')}</g>`;
+      scatter(R, 5, hole, 13).forEach(([x, y]) => (g += sheep(x, y, R() < .5 ? 1 : -1)));
+      return g;
+    }
+    case 'feld': {
+      g += `<rect x="-55" y="-55" width="110" height="110" fill="url(#gFeld)"/>`;
+      g += `<g transform="rotate(-28)">`;
+      for (let i = -9; i <= 9; i++) g += `<rect x="-80" y="${i * 7}" width="160" height="3.5" fill="${i % 2 ? '#c8942c' : '#f6dd84'}" opacity=".55"/>`;
+      g += `</g>`;
+      g += `<path d="M-55,14 L55,-20" stroke="#b78a4a" stroke-width="3" opacity=".7"/>`;
+      scatter(R, 26, hole, 6.5).forEach(([x, y]) => (g += wheat(x, y, 0.85 + R() * 0.4)));
+      return g;
+    }
+    case 'gebirge': {
+      g += `<rect x="-55" y="-55" width="110" height="110" fill="url(#gGebirge)"/>`;
+      for (let i = 0; i < 8; i++) g += `<ellipse cx="${(R() * 80 - 40).toFixed(1)}" cy="${(R() * 90 - 45).toFixed(1)}" rx="${6 + R() * 10}" ry="${3 + R() * 5}" fill="${R() < .5 ? '#5c6a4a' : '#b2b5ad'}" opacity=".35"/>`;
+      scatter(R, 6, hole + 6, 20).forEach(([x, y]) => (g += mountain(x, y + 4, 0.75 + R() * 0.45, R() < 0.8)));
+      scatter(R, 6, hole, 9).forEach(([x, y]) => (g += rock(x, y, 0.8 + R() * 0.6)));
+      return g;
+    }
+    case 'wueste': {
+      g += `<rect x="-55" y="-55" width="110" height="110" fill="url(#gWueste)"/>`;
+      for (let i = 0; i < 4; i++) { const yy = -40 + i * 26; g += `<path d="M-55,${yy} q22,-14 50,-2 t60,4 L55,${yy + 30} L-55,${yy + 30} Z" fill="url(#gDune)" opacity=".75"/><path d="M-55,${yy} q22,-14 50,-2 t60,4" stroke="#fff6d8" stroke-width="1.2" fill="none" opacity=".8"/>`; }
+      for (let i = 0; i < 18; i++) { const x = R() * 84 - 42, y = R() * 92 - 46; g += `<path d="M${x.toFixed(1)},${y.toFixed(1)} q3,-1.5 6,0" stroke="#b8975a" stroke-width=".6" fill="none" opacity=".6"/>`; }
+      scatter(R, 2, hole + 4, 25).forEach(([x, y]) => (g += `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)})"><ellipse cx="4" cy="9" rx="7" ry="2" fill="#000" opacity=".3" filter="url(#fSoft)"/><rect x="-2.2" y="-10" width="4.4" height="19" rx="2.2" fill="#4f8a3a"/><path d="M-2.2,-1 h-4 v-6" stroke="#4f8a3a" stroke-width="3.4" fill="none" stroke-linecap="round"/><path d="M2.2,2 h4 v-7" stroke="#3d7330" stroke-width="3.4" fill="none" stroke-linecap="round"/><line x1="0" y1="-9" x2="0" y2="8" stroke="#6aa64f" stroke-width=".8"/></g>`));
+      scatter(R, 4, hole, 10).forEach(([x, y]) => (g += rock(x, y, 0.6 + R() * 0.4)));
+      return g;
+    }
+  }
+  return g;
+}
+const RES_TERRAIN = { holz: 'wald', lehm: 'huegel', wolle: 'weide', getreide: 'feld', erz: 'gebirge' };
+function resCardArt(r) {
+  return `<svg viewBox="-30 -23 60 46" width="58" height="44" style="display:block;margin:0 auto;border-radius:6px"><g clip-path="url(#rc-clip)" filter="url(#fTex)">${terrainArt(RES_TERRAIN[r], 5, 0)}</g></svg>`;
+}
+// globale Definitionen einmalig einfügen (für Brett und Karten)
+(() => {
+  const d = document.createElement('div');
+  d.innerHTML = `<svg width="0" height="0" style="position:absolute"><defs>${DEFS}<clipPath id="rc-clip"><rect x="-30" y="-23" width="60" height="46" rx="5"/></clipPath></defs></svg>`;
+  document.body.appendChild(d.firstChild);
+})();
+
+function houseSVG(x, y, type, color) {
+  const c = color, dk = shade(c, -0.32), dk2 = shade(c, -0.5), lt = shade(c, 0.3);
+  const wood = '#4a2e17', plaster = '#efe2c4', plasterD = '#c7b691';
+  const o = 'stroke="#1d140c" stroke-width=".55" stroke-linejoin="round"';
+  const tiles = (pts, n, col) => { // Dachziegel-Linien parallel zur Traufe
+    const [a, b2, c2, d] = pts; let s = '';
+    for (let i = 1; i < n; i++) { const t = i / n; s += `<line x1="${(a[0] + (d[0] - a[0]) * t).toFixed(2)}" y1="${(a[1] + (d[1] - a[1]) * t).toFixed(2)}" x2="${(b2[0] + (c2[0] - b2[0]) * t).toFixed(2)}" y2="${(b2[1] + (c2[1] - b2[1]) * t).toFixed(2)}" stroke="${col}" stroke-width=".45"/>`; }
+    return s;
+  };
+  const smoke = `<g opacity=".55"><circle cx="7.2" cy="-17.5" r="1.6" fill="#d8d8d8"/><circle cx="8.6" cy="-20.5" r="2.1" fill="#e4e4e4"/><circle cx="10.6" cy="-24" r="2.6" fill="#eeeeee"/></g>`;
+  if (type !== 'turm') {
+    const roof = [[-2, -11], [5, -14.5], [11.5, -5], [4.5, -1.4]];
+    return `<g filter="url(#fShadow)" transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(1.05)">
+      <ellipse cx="2" cy="9.3" rx="12" ry="2.2" fill="${c}" opacity=".55"/>
+      <polygon points="-8,-1 4.5,-1 4.5,9 -8,9" fill="${plaster}" ${o}/>
+      <polygon points="4.5,-1.4 10.5,-4.6 10.5,5.6 4.5,9" fill="${plasterD}" ${o}/>
+      <polygon points="-9.5,-1 -2,-11 5.5,-1" fill="${plaster}" ${o}/>
+      <g stroke="${wood}" stroke-width=".9" fill="none"><polyline points="-8,9 -8,-1 4.5,-1 4.5,9"/><line x1="-8" y1="4" x2="4.5" y2="4"/><line x1="-8" y1="-1" x2="-4" y2="4"/><line x1="4.5" y1="-1" x2="0.5" y2="4"/><line x1="-2" y1="-11" x2="-2" y2="-1"/><line x1="-5.5" y1="-5.5" x2="1.5" y2="-5.5"/>
+        <line x1="7.5" y1="-3" x2="7.5" y2="7.4"/><line x1="4.5" y1="3" x2="10.5" y2="0"/></g>
+      <rect x="-1.2" y="4.6" width="3.4" height="4.4" rx=".4" fill="#5b371b" stroke="#2a180a" stroke-width=".4"/><circle cx="1.5" cy="6.9" r=".35" fill="#e8c35a"/>
+      <rect x="-6.6" y="0.4" width="3" height="2.6" fill="#ffe7a0" stroke="${wood}" stroke-width=".5"/><line x1="-5.1" y1="0.4" x2="-5.1" y2="3" stroke="${wood}" stroke-width=".35"/>
+      <polygon points="8.2,0.4 9.8,-.4 9.8,2.2 8.2,3" fill="#ffe7a0" stroke="${wood}" stroke-width=".4"/>
+      <rect x="-3.2" y="-8" width="2.4" height="2" fill="#ffe7a0" stroke="${wood}" stroke-width=".4"/>
+      <polygon points="${roof.map((p) => p.join(',')).join(' ')}" fill="${c}" ${o}/>
+      ${tiles(roof, 5, dk)}
+      <polygon points="${roof[0].join(',')} ${roof[1].join(',')} 5.4,-14 -1.6,-10.4" fill="${lt}"/>
+      <line x1="-2" y1="-11" x2="5" y2="-14.5" stroke="${lt}" stroke-width="1"/>
+      <line x1="-9.8" y1="-.8" x2="-2" y2="-11.2" stroke="${dk2}" stroke-width="1.3" stroke-linecap="round"/><line x1="-2" y1="-11.2" x2="5.8" y2="-.8" stroke="${dk2}" stroke-width="1.3" stroke-linecap="round"/>
+      <polygon points="6.2,-11.5 8.4,-12.6 8.4,-8.4 6.2,-7.2" fill="#8b3a24" ${o}/><rect x="5.9" y="-12.4" width="2.8" height=".9" fill="#5e2414"/>
+      ${smoke}</g>`;
+  }
+  // Turm: Steinturm mit Zinnen, Spitzdach, Fahne und Anbau
+  let stones = '';
+  for (let r = 0; r < 6; r++) { const yy = -10 + r * 3.4; stones += `<line x1="-9" y1="${yy}" x2="3" y2="${yy}" stroke="#7c7466" stroke-width=".35"/>`; for (let k = 0; k < 4; k++) { const xx = -9 + (r % 2 ? 1.5 : 0) + k * 3; stones += `<line x1="${xx}" y1="${yy}" x2="${xx}" y2="${yy + 3.4}" stroke="#7c7466" stroke-width=".3"/>`; } }
+  let stonesSide = '';
+  for (let r = 0; r < 6; r++) { const yy = -10 + r * 3.4; stonesSide += `<line x1="3" y1="${yy}" x2="9" y2="${yy - 3}" stroke="#5c564b" stroke-width=".35"/>`; }
+  const annexRoof = [[-18, -1], [-13, -6.5], [-8.5, -6.5], [-8.5, -1]];
+  return `<g filter="url(#fShadow)" transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(1.08)">
+    <ellipse cx="-2" cy="10.5" rx="17" ry="2.6" fill="${c}" opacity=".55"/>
+    <polygon points="-17,-1 -8.5,-1 -8.5,9.5 -17,9.5" fill="#efe2c4" ${o}/>
+    <g stroke="#4a2e17" stroke-width=".8" fill="none"><polyline points="-17,9.5 -17,-1 -8.5,-1"/><line x1="-17" y1="4" x2="-8.5" y2="4"/><line x1="-17" y1="-1" x2="-13" y2="4"/></g>
+    <rect x="-15.4" y="5.2" width="2.6" height="2.4" fill="#ffe7a0" stroke="#4a2e17" stroke-width=".4"/>
+    <polygon points="${annexRoof.map((p) => p.join(',')).join(' ')}" fill="${c}" ${o}/>${tiles([[-18, -1], [-13, -6.5], [-8.5, -6.5], [-8.5, -1]], 3, dk)}
+    <polygon points="-9,-10 3,-10 3,10 -9,10" fill="#c9c1b1" ${o}/>${stones}
+    <polygon points="3,-10 9,-13 9,7 3,10" fill="#9a9284" ${o}/>${stonesSide}
+    <g fill="#bdb5a5" ${o}>${[-9, -5.4, -1.8].map((mx) => `<rect x="${mx}" y="-12.6" width="2.4" height="2.8"/>`).join('')}<polygon points="3,-12.6 5.4,-13.8 5.4,-11 3,-9.8"/><polygon points="6.6,-14.4 9,-15.6 9,-12.8 6.6,-11.6"/></g>
+    <polygon points="-10,-12.6 -3,-27 4,-12.6" fill="${c}" ${o}/><polygon points="-3,-27 4,-12.6 10,-15.6" fill="${dk}" ${o}/>
+    <line x1="-3" y1="-27" x2="-8" y2="-15" stroke="${lt}" stroke-width=".9"/>${[0.35, 0.6, 0.82].map((t) => `<line x1="${(-3 - 7 * t).toFixed(2)}" y1="${(-27 + 14.4 * t).toFixed(2)}" x2="${(-3 + 7 * t).toFixed(2)}" y2="${(-27 + 14.4 * t).toFixed(2)}" stroke="${dk2}" stroke-width=".45"/>`).join('')}
+    <line x1="-3" y1="-27" x2="-3" y2="-35" stroke="#3a2a1a" stroke-width=".8"/><path d="M-3,-35 q4,1 7,-.6 q-2,2.2 0,3.6 q-3,1.2 -7,.4 Z" fill="${lt}" stroke="${dk2}" stroke-width=".4"/>
+    <path d="M-5.8,10 v-4.8 a2.8,2.8 0 0 1 5.6,0 v4.8 Z" fill="#3b2412" stroke="#1d140c" stroke-width=".5"/>
+    <path d="M-6.4,-4 v-2.2 a1.2,1.2 0 0 1 2.4,0 v2.2 Z" fill="#ffe7a0" stroke="#3b2412" stroke-width=".4"/><path d="M-1.6,-4 v-2.2 a1.2,1.2 0 0 1 2.4,0 v2.2 Z" fill="#ffe7a0" stroke="#3b2412" stroke-width=".4"/>
+    <polygon points="5.2,-3.2 6.8,-4 6.8,-1 5.2,-.2" fill="#ffe7a0" opacity=".9"/></g>`;
+}
+function robberSVG(x, y) {
+  return `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)})" filter="url(#fShadow)"><title>Räuber</title>
+    <ellipse cx="0" cy="0" rx="10" ry="3.4" fill="#1a1a1a"/><ellipse cx="0" cy="-1" rx="10" ry="3.2" fill="#3a3a3a"/>
+    <path d="M-8,-2 C-9,-14 -7,-22 0,-26 C7,-22 9,-14 8,-2 Z" fill="#26272b" stroke="#0d0d0f" stroke-width=".6"/>
+    <path d="M-8,-2 C-9,-14 -7,-22 0,-26 C-3,-20 -4,-10 -2,-2 Z" fill="#3a3c42" opacity=".9"/>
+    <path d="M7.5,-12 q6,-2 7,4 q0,5 -6,5 q-3,-1 -2,-6 Z" fill="#8a6a3f" stroke="#4a3418" stroke-width=".5"/><path d="M8,-12 l-2,-3" stroke="#4a3418" stroke-width=".8"/>
+    <circle cx="0" cy="-27" r="6.2" fill="#2d2e33" stroke="#0d0d0f" stroke-width=".6"/>
+    <path d="M-6,-26 C-6,-34 6,-34 6,-26 C4,-30 -4,-30 -6,-26 Z" fill="#1b1c20"/>
+    <ellipse cx="0" cy="-26" rx="4.2" ry="3.4" fill="#0e0e10"/>
+    <rect x="-4" y="-27.6" width="8" height="1.8" rx=".9" fill="#7a1c1c"/>
+    <circle cx="-1.6" cy="-25.4" r=".7" fill="#f2d16b"/><circle cx="1.6" cy="-25.4" r=".7" fill="#f2d16b"/>
+    <path d="M-7,-14 q7,3 14,0" stroke="#5b4a2e" stroke-width="1.3" fill="none"/><rect x="-1" y="-14.2" width="2" height="2" fill="#c9a24a"/>
+  </g>`;
+}
+function roadSVG(A, C, col) {
+  const mx = (A.x + C.x) / 2, my = (A.y + C.y) / 2, ang = Math.atan2(C.y - A.y, C.x - A.x) * 180 / Math.PI;
+  const L = Math.hypot(C.x - A.x, C.y - A.y) * 0.7, hl = L / 2;
+  const dk = shade(col, -0.45), lt = shade(col, 0.35);
+  let planks = '';
+  const n = Math.max(5, Math.round(L / 4.2));
+  for (let i = 1; i < n; i++) { const xx = -hl + (L * i) / n; planks += `<line x1="${xx.toFixed(2)}" y1="-2.6" x2="${xx.toFixed(2)}" y2="2.6" stroke="${dk}" stroke-width=".6"/>`; }
+  let nails = '';
+  for (let i = 0; i < n; i++) { const xx = -hl + (L * (i + 0.5)) / n; nails += `<circle cx="${xx.toFixed(2)}" cy="-1.7" r=".32" fill="${dk}"/><circle cx="${xx.toFixed(2)}" cy="1.7" r=".32" fill="${dk}"/>`; }
+  return `<g transform="translate(${mx.toFixed(1)},${my.toFixed(1)}) rotate(${ang.toFixed(1)})">
+    <rect x="${(-hl - 1).toFixed(2)}" y="-4.4" width="${(L + 2).toFixed(2)}" height="8.8" rx="1.6" fill="#5b4a36" opacity=".55"/>
+    ${[-1, 1].map((sd) => Array.from({ length: Math.round(L / 3.5) }, (_, i) => `<circle cx="${(-hl + 1.5 + i * 3.5).toFixed(2)}" cy="${(sd * 4.1).toFixed(2)}" r="1" fill="#9d978c" stroke="#5f5a52" stroke-width=".3"/>`).join('')).join('')}
+    <rect x="${(-hl).toFixed(2)}" y="-3.1" width="${L.toFixed(2)}" height="6.2" rx="1" fill="${col}" stroke="${dk}" stroke-width=".9"/>
+    <rect x="${(-hl + .6).toFixed(2)}" y="-2.6" width="${(L - 1.2).toFixed(2)}" height="1.4" fill="${lt}" opacity=".55"/>
+    <rect x="${(-hl + .6).toFixed(2)}" y="1.4" width="${(L - 1.2).toFixed(2)}" height="1.2" fill="#000" opacity=".18"/>
+    ${planks}${nails}</g>`;
+}
+
+let staticKey = null, staticHTML = '';
+function buildStatic(b) {
+  let h = `<rect x="-400" y="-400" width="800" height="800" fill="url(#gOcean)" filter="url(#fWater)"/>`;
+  // Meeresfelder (feine Linien)
+  b.sea.forEach((s) => (h += `<polygon points="${HEXPTS_AT(s.x, s.y, 49)}" fill="#ffffff" fill-opacity=".03" stroke="#cfeefa" stroke-opacity=".18" stroke-width="1.2"/>`));
+  // Flachwasser und Strand
+  h += `<g filter="url(#fBlur)" opacity=".75">${b.hexes.map((hx) => `<polygon points="${HEXPTS_AT(hx.x, hx.y, 64)}" fill="#4fc3d6"/>`).join('')}</g>`;
+  h += `<g filter="url(#fBlur2)">${b.hexes.map((hx) => `<polygon points="${HEXPTS_AT(hx.x, hx.y, 55)}" fill="#ecd9a3"/>`).join('')}</g>`;
+  // Häfen: Holzstege + Schild
+  for (const hb of b.harbors) {
+    const s = b.sea[hb.sea], [v1, v2] = b.edges[hb.edge].v.map((v) => b.vertices[v]);
+    const cx = s.x * 0.72 + (v1.x + v2.x) / 2 * 0.28, cy = s.y * 0.72 + (v1.y + v2.y) / 2 * 0.28;
+    [v1, v2].forEach((v) => {
+      const ex = v.x + (cx - v.x) * 0.72, ey = v.y + (cy - v.y) * 0.72;
+      h += `<g filter="url(#fShadow)"><line x1="${v.x.toFixed(1)}" y1="${v.y.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="#5a3a1e" stroke-width="7" stroke-linecap="butt"/><line x1="${v.x.toFixed(1)}" y1="${v.y.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="#a87a4a" stroke-width="5" stroke-dasharray="2.2 .9"/></g>`;
+    });
+    const lbl = hb.type === 'any' ? '3:1' : '2:1';
+    const ic = hb.type === 'any' ? '⚓' : RI[hb.type].icon;
+    h += `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)})" filter="url(#fShadow)"><title>Hafen: ${hb.type === 'any' ? '3 gleiche gegen 1 beliebige' : '2 ' + RI[hb.type].name + ' gegen 1 beliebige'}</title><circle r="15.5" fill="url(#gPlank)" stroke="#3e2712" stroke-width="1.5"/><circle r="12.5" fill="#f3e6c8" stroke="#7a5230" stroke-width=".8"/><text y="-.5" text-anchor="middle" font-size="10.5">${ic}</text><text y="9.5" text-anchor="middle" font-size="8.5" font-weight="800" font-family="Georgia, serif" fill="#4a3218">${lbl}</text></g>`;
+  }
+  // Landschaften mit Struktur-Filter
+  h += `<g filter="url(#fTex)">`;
+  for (const hx of b.hexes) h += `<g transform="translate(${hx.x.toFixed(1)},${hx.y.toFixed(1)})" clip-path="url(#hexclip)">${terrainArt(hx.terrain, hx.id + 1)}</g>`;
+  h += `</g>`;
+  for (const hx of b.hexes) {
+    h += `<polygon points="${HEXPTS_AT(hx.x, hx.y, 49)}" fill="url(#gBevel)"/>`;
+    h += `<polygon points="${HEXPTS_AT(hx.x, hx.y, 49.5)}" fill="none" stroke="#e9d7a6" stroke-width="2.2" stroke-opacity=".9"/>`;
+    h += `<polygon points="${HEXPTS_AT(hx.x, hx.y, 47.6)}" fill="none" stroke="#000" stroke-width="1" stroke-opacity=".2"/>`;
+    if (hx.num) {
+      const hot = hx.num === 6 || hx.num === 8, pips = 6 - Math.abs(7 - hx.num);
+      h += `<g filter="url(#fShadow)"><circle cx="${hx.x.toFixed(1)}" cy="${hx.y.toFixed(1)}" r="15" fill="url(#gToken)" stroke="#8b7449" stroke-width="1"/></g>`;
+      h += `<circle cx="${hx.x.toFixed(1)}" cy="${hx.y.toFixed(1)}" r="12.6" fill="none" stroke="#c9b285" stroke-width=".6"/>`;
+      h += `<text x="${hx.x.toFixed(1)}" y="${(hx.y + 4.5).toFixed(1)}" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="${hot ? 16 : 14.5}" font-weight="700" fill="${hot ? '#b3261e' : '#2b2118'}">${hx.num}</text>`;
+      h += `<text x="${hx.x.toFixed(1)}" y="${(hx.y + 11.5).toFixed(1)}" text-anchor="middle" font-size="6.5" fill="${hot ? '#b3261e' : '#4a3f33'}">${'•'.repeat(pips)}</text>`;
+    }
+  }
+  return h;
+}
+
+function renderBoard() {
+  const b = state.board;
+  const mode = currentTargetMode();
+  const key = b.hexes.map((h) => h.terrain + h.num).join() + b.harbors.map((x) => x.edge + x.type).join();
+  if (key !== staticKey) { staticKey = key; staticHTML = buildStatic(b); }
+  let h = staticHTML;
+  for (const hx of b.hexes) {
+    if (state.dice && state.rolled && hx.num === state.dice[0] + state.dice[1] && state.ghost !== hx.id) h += `<polygon points="${HEXPTS_AT(hx.x, hx.y, 47)}" fill="#fff" fill-opacity=".12" stroke="#fff6c8" stroke-width="3.5"/>`;
+    if (state.ghost === hx.id) h += `<polygon points="${HEXPTS_AT(hx.x, hx.y, 48)}" fill="#141a22" fill-opacity=".38"/>` + robberSVG(hx.x + 23, hx.y + 16);
+  }
+  let roads = '';
+  for (const [e, o] of Object.entries(state.roads)) { const [a, c] = b.edges[e].v; roads += roadSVG(b.vertices[a], b.vertices[c], state.players[o].color); }
+  h += `<g filter="url(#fShadow)">${roads}</g>`;
+  const blds = Object.entries(state.buildings).sort((p, q) => b.vertices[p[0]].y - b.vertices[q[0]].y);
+  for (const [v, bd] of blds) { const V = b.vertices[v]; h += houseSVG(V.x, V.y + 1, bd.type, state.players[bd.owner].color); }
+  if (mode === 'pfad') for (const e of G.validPfad(state, mySeat)) {
+    const [a, c] = b.edges[e].v, A = b.vertices[a], C = b.vertices[c];
+    h += `<line class="target te" data-edge="${e}" x1="${A.x * 0.8 + C.x * 0.2}" y1="${A.y * 0.8 + C.y * 0.2}" x2="${C.x * 0.8 + A.x * 0.2}" y2="${C.y * 0.8 + A.y * 0.2}"/>`;
+  }
+  if (mode === 'huette') for (const v of G.validHuette(state, mySeat)) { const V = b.vertices[v]; h += `<circle class="target tv" data-vertex="${v}" cx="${V.x}" cy="${V.y}" r="8"/>`; }
+  if (mode === 'turm') for (const v of G.validTurm(state, mySeat)) { const V = b.vertices[v]; h += `<circle class="target tv" data-vertex="${v}" cx="${V.x}" cy="${V.y}" r="13" fill-opacity=".3"/>`; }
+  if (mode === 'ghost') for (const hx of b.hexes) if (hx.id !== state.ghost) h += `<circle class="target th" data-hex="${hx.id}" cx="${hx.x}" cy="${hx.y}" r="34"/>`;
+  $('board').innerHTML = h;
+}
+
+$('board').addEventListener('click', (ev) => {
+  const t = ev.target.closest('.target'); if (!t) return;
+  const mode = currentTargetMode();
+  if (t.dataset.edge !== undefined) send({ type: 'build_road', edge: Number(t.dataset.edge) });
+  else if (t.dataset.vertex !== undefined) send({ type: mode === 'turm' ? 'build_turm' : 'build_huette', vertex: Number(t.dataset.vertex) });
+  else if (t.dataset.hex !== undefined) send({ type: 'move_ghost', hex: Number(t.dataset.hex) });
+  if (state.phase === 'play' && !state.pending) buildMode = null;
+});
+
+const dieFace = (n) => '⚀⚁⚂⚃⚄⚅'[n - 1];
+function renderStatus() {
+  const s = state, cur = s.players[s.current], mine = s.current === mySeat;
+  let title = s.phase === 'ended' ? `🏆 ${esc(s.players[s.winner].name)} hat gewonnen!` : mine ? 'Du bist am Zug' : `${esc(cur.name)} ist am Zug`;
+  let hint = '';
+  if (s.phase === 'setup') hint = mine ? (s.setup.step === 'huette' ? (s.setup.idx >= s.players.length ? 'Setze deine 2. Hütte. Sie bringt dir sofort je 1 Rohstoff von jedem angrenzenden Landfeld.' : 'Setze deine 1. Hütte auf einen leuchtenden Eckpunkt.') : 'Setze einen Pfad an deine neue Hütte.') : 'Aufbauphase: Warte auf die anderen.';
+  else if (s.pending) {
+    const p = s.pending;
+    if (p.type === 'discard') hint = p.need[mySeat] ? `Du musst ${p.need[mySeat]} Karten abwerfen.` : 'Warte, bis alle abgeworfen haben …';
+    else if (p.type === 'ghost') hint = mine ? 'Klicke auf ein Feld, um den Räuber dorthin zu stellen.' : 'Der Räuber wird versetzt …';
+    else if (p.type === 'steal') hint = mine ? 'Wähle, wen du beklaust.' : 'Es wird geklaut …';
+    else if (p.type === 'freeRoads') hint = mine ? `Baue noch ${p.left} kostenlose${p.left === 1 ? 'n' : ''} Pfad${p.left === 1 ? '' : 'e'}.` : '';
+  } else if (s.phase === 'play' && mine) hint = s.rolled ? 'Baue, handle oder beende deinen Zug.' : 'Würfle zuerst (oder spiele einen Ritter).';
+  const dice = s.dice ? `<span class="dice">${dieFace(s.dice[0])}${dieFace(s.dice[1])}</span> <b>${s.dice[0] + s.dice[1]}</b>` : '';
+  $('status').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><span class="dot" style="background:${cur.color}"></span> ${title}<div class="hintline">${esc(hint)}</div></div><div>${dice}</div></div>`;
+}
+const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+function dieHTML(n) { return [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => `<div class="p ${PIPS[n].includes(i) ? 'on' : ''}"></div>`).join(''); }
+function animateDice(d) {
+  const o = $('diceOverlay');
+  o.classList.remove('hidden', 'fade');
+  o.innerHTML = `<div class="die roll" id="d1">${dieHTML(1)}</div><div class="die roll" id="d2" style="animation-delay:.08s">${dieHTML(1)}</div><div class="sum" id="dsum"></div>`;
+  let k = 0;
+  const spin = setInterval(() => {
+    k++;
+    $('d1').innerHTML = dieHTML(1 + Math.floor(Math.random() * 6));
+    $('d2').innerHTML = dieHTML(1 + Math.floor(Math.random() * 6));
+    if (k >= 9) {
+      clearInterval(spin);
+      $('d1').innerHTML = dieHTML(d[0]); $('d2').innerHTML = dieHTML(d[1]);
+      $('dsum').textContent = d[0] + d[1] === 7 ? '7 – der Räuber kommt!' : String(d[0] + d[1]);
+      clearTimeout(animateDice.h);
+      animateDice.h = setTimeout(() => { o.classList.add('fade'); setTimeout(() => o.classList.add('hidden'), 500); }, 1300);
+    }
+  }, 90);
+}
+let prevHand = null, prevHandSeat = null; const gainFx = {};
+function renderHand() {
+  const h = state.players[mySeat].hand;
+  const now = Date.now();
+  if (prevHand && prevHandSeat === mySeat) {
+    const newDice = state.diceV && state.diceV !== lastDiceV;
+    G.RES.forEach((r) => { if (h[r] > prevHand[r]) gainFx[r] = { n: h[r] - prevHand[r], start: now + (newDice ? 1100 : 0) }; });
+  }
+  prevHand = { ...h }; prevHandSeat = mySeat;
+  const fx = {};
+  G.RES.forEach((r) => { if (gainFx[r] && now - gainFx[r].start < 2400) fx[r] = { n: gainFx[r].n, delay: ((gainFx[r].start - now) / 1000).toFixed(2) + 's' }; });
+  $('hand').innerHTML = G.RES.map((r) => `<div class="res ${fx[r] ? 'gain' : ''}" style="animation-delay:${fx[r] ? fx[r].delay : '0s'}">${fx[r] ? `<span class="plus" style="animation-delay:${fx[r].delay};transform:scale(0)">+${fx[r].n}</span>` : ''}${resCardArt(r)}<div class="n">${h[r]}</div><div class="l">${RI[r].name}</div></div>`).join('');
+}
+function renderActions() {
+  const s = state, me = s.players[mySeat], mine = s.current === mySeat && s.phase === 'play' && !s.pending;
+  const can = (c) => mine && s.rolled && G.canPay(me.hand, c);
+  const btn = (id, label, c, enabled) => `<button data-act="${id}" class="${buildMode === id ? 'on' : ''}" ${enabled ? '' : 'disabled'}>${label}${c ? `<span class="c">${costStr(c)}</span>` : ''}</button>`;
+  let h = '';
+  h += btn('roll', '🎲 Würfeln', null, mine && !s.rolled);
+  h += btn('pfad', 'Pfad', G.COST.pfad, can(G.COST.pfad) && G.validPfad(s, mySeat).length > 0);
+  h += btn('huette', 'Hütte', G.COST.huette, can(G.COST.huette) && G.validHuette(s, mySeat).length > 0);
+  h += btn('turm', 'Turm', G.COST.turm, can(G.COST.turm) && G.validTurm(s, mySeat).length > 0);
+  h += btn('karte', 'Funkenkarte', G.COST.karte, can(G.COST.karte) && s.devDeck.length > 0);
+  h += btn('end', 'Zug beenden ➡️', null, mine && s.rolled);
+  if (buildMode) h += `<div class="hint" style="width:100%">Klicke auf einen leuchtenden Platz auf dem Brett. <a href="#" data-act="cancelbuild">Abbrechen</a></div>`;
+  $('actions').innerHTML = h;
+}
+$('actions').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-act]'); if (!b) return; ev.preventDefault();
+  const a = b.dataset.act;
+  if (a === 'roll') send({ type: 'roll' });
+  else if (a === 'end') send({ type: 'end_turn' });
+  else if (a === 'karte') send({ type: 'buy_dev' });
+  else if (a === 'cancelbuild') { buildMode = null; render(); }
+  else { buildMode = buildMode === a ? null : a; render(); }
+});
+
+function counterRow(sel, prefix) {
+  return '<div class="grid5">' + G.RES.map((r) => `<div class="counter">${RI[r].icon}<button data-c="${prefix}:${r}:-1">−</button><span>${sel[r]}</span><button data-c="${prefix}:${r}:1">+</button></div>`).join('') + '</div>';
+}
+function resSelect(id, val) { return `<select data-sel="${id}">${G.RES.map((r) => `<option value="${r}" ${r === val ? 'selected' : ''}>${RI[r].icon} ${RI[r].name}</option>`).join('')}</select>`; }
+
+function renderTrade() {
+  const s = state, me = s.players[mySeat], mine = s.current === mySeat && s.phase === 'play' && !s.pending && s.rolled;
+  let h = '<h3>Handel</h3>';
+  const t = s.trade;
+  if (t) {
+    const from = s.players[t.from];
+    h += `<div><b>${esc(from.name)}</b> bietet <b>${G.fmtRes(t.give)}</b> und möchte <b>${G.fmtRes(t.want)}</b>.</div>`;
+    if (t.from === mySeat) {
+      const others = s.players.map((p, i) => i).filter((i) => i !== mySeat);
+      h += '<div style="margin-top:6px">' + others.map((i) => {
+        const r = t.responses[i];
+        return `<div class="row" style="margin:3px 0"><span class="dot" style="background:${s.players[i].color}"></span>${esc(s.players[i].name)}: ${r === 'accept' ? '✅ nimmt an' : r === 'decline' ? '❌ lehnt ab' : '… überlegt'} ${r === 'accept' ? `<button class="small" data-trade="confirm:${i}">Tauschen</button>` : ''}</div>`;
+      }).join('') + '</div><div class="row"><button class="sec small" data-trade="cancel">Angebot zurückziehen</button></div>';
+    } else {
+      const r = t.responses[mySeat];
+      const ok = G.canPay(me.hand, t.want);
+      h += `<div class="row"><button class="small" data-trade="accept" ${ok ? '' : 'disabled'}>Annehmen</button><button class="sec small" data-trade="decline">Ablehnen</button> ${r ? (r === 'accept' ? '✅ angenommen' : '❌ abgelehnt') : ''}${ok ? '' : ' <span class="hint">(dir fehlen Karten)</span>'}</div>`;
+    }
+  }
+  if (mine && !t) {
+    h += `<div class="hint">Mit Mitspielern: Was gibst du?</div>${counterRow(tradeGive, 'give')}<div class="hint">Was willst du dafür?</div>${counterRow(tradeWant, 'want')}<div class="row"><button class="small" data-trade="propose">Angebot an alle senden</button></div>`;
+  }
+  if (mine) {
+    const rate = G.tradeRate(s, mySeat, bankGive);
+    h += `<hr style="margin:8px 0"><div class="row">⚓ Bank/Hafen: ${rate}× ${resSelect('bankGive', bankGive)} → 1× ${resSelect('bankGet', bankGet)} <button class="small" data-trade="bank" ${me.hand[bankGive] >= rate && bankGive !== bankGet ? '' : 'disabled'}>Tauschen</button></div><div class="hint">Deine Kurse: ${G.RES.map((r) => RI[r].icon + ' ' + G.tradeRate(s, mySeat, r) + ':1').join(' · ')}</div>`;
+  }
+  if (!t && !mine) h += '<div class="hint">Handeln kann, wer am Zug ist (nach dem Würfeln). Angebote erscheinen hier.</div>';
+  $('tradeCard').innerHTML = h;
+}
+document.addEventListener('click', (ev) => {
+  const c = ev.target.closest('[data-c]');
+  if (c) {
+    const [k, r, d] = c.dataset.c.split(':'); const sel = k === 'give' ? tradeGive : k === 'want' ? tradeWant : discardSel;
+    sel[r] = Math.max(0, sel[r] + Number(d));
+    if (k === 'give') sel[r] = Math.min(sel[r], state.players[mySeat].hand[r]);
+    if (k === 'disc') sel[r] = Math.min(sel[r], state.players[mySeat].hand[r]);
+    render(); return;
+  }
+  const t = ev.target.closest('[data-trade]');
+  if (t) {
+    const [k, arg] = t.dataset.trade.split(':');
+    if (k === 'propose') { send({ type: 'trade_propose', give: tradeGive, want: tradeWant }); tradeGive = G.emptyHand(); tradeWant = G.emptyHand(); }
+    else if (k === 'cancel') send({ type: 'trade_cancel' });
+    else if (k === 'confirm') send({ type: 'trade_confirm', with: Number(arg) });
+    else if (k === 'accept') send({ type: 'trade_respond', accept: true });
+    else if (k === 'decline') send({ type: 'trade_respond', accept: false });
+    else if (k === 'bank') send({ type: 'bank_trade', give: bankGive, get: bankGet });
+    return;
+  }
+  const d = ev.target.closest('[data-dev]');
+  if (d) { send({ type: 'play_dev', card: d.dataset.dev, res1: devRes1, res2: devRes2 }); return; }
+  const st = ev.target.closest('[data-steal]');
+  if (st) { send({ type: 'steal', target: Number(st.dataset.steal) }); return; }
+  const dc = ev.target.closest('[data-discard]');
+  if (dc) { send({ type: 'discard', cards: discardSel }); discardSel = G.emptyHand(); return; }
+  if (ev.target.closest('[data-skipfree]')) send({ type: 'skip_free' });
+});
+document.addEventListener('change', (ev) => {
+  const s = ev.target.dataset && ev.target.dataset.sel; if (!s) return;
+  if (s === 'bankGive') bankGive = ev.target.value; if (s === 'bankGet') bankGet = ev.target.value;
+  if (s === 'devRes1') devRes1 = ev.target.value; if (s === 'devRes2') devRes2 = ev.target.value;
+  render();
+});
+
+function renderDev() {
+  const s = state, me = s.players[mySeat];
+  let h = `<h3>Funkenkarten (${s.devDeck.length} im Stapel)</h3>`;
+  if (!me.dev.length) h += '<div class="hint">Noch keine. Kaufe welche für Überraschungen und Ruhmpunkte.</div>';
+  const mineTurn = s.current === mySeat && s.phase === 'play' && !s.pending;
+  me.dev.forEach((d) => {
+    const info = G.DEV[d.type];
+    const fresh = d.turn >= s.turnNo;
+    let playable = mineTurn && d.type !== 'ruhm' && !me.playedDevThisTurn && !fresh && (d.type === 'jaeger' || s.rolled);
+    let extra = '';
+    if (d.type === 'fund' && playable) extra = resSelect('devRes1', devRes1) + resSelect('devRes2', devRes2);
+    if (d.type === 'monopol' && playable) extra = resSelect('devRes1', devRes1);
+    h += `<div class="devc"><div class="t"><b>${info.name}</b><br>${info.text}${fresh && d.type !== 'ruhm' ? ' <i>(ab nächster Runde)</i>' : ''}</div>${extra}${d.type !== 'ruhm' ? `<button class="small" data-dev="${d.type}" ${playable ? '' : 'disabled'}>Spielen</button>` : ''}</div>`;
+  });
+  if (s.pending && s.pending.type === 'freeRoads' && s.current === mySeat) h += '<div class="row"><button class="sec small" data-skipfree="1">Restliche Gratis-Pfade verfallen lassen</button></div>';
+  $('devCard').innerHTML = h;
+}
+function renderPlayers() {
+  const s = state;
+  $('players').innerHTML = s.players.map((p, i) => {
+    const vp = i === mySeat ? G.totalVP(s, i) : G.publicVP(s, i);
+    const badges = (s.longest.owner === i ? `<span class="badge">🛤️ längster Pfad</span>` : '') + (s.army.owner === i ? `<span class="badge">⚔️ Rittermacht</span>` : '');
+    return `<div class="pl ${s.current === i ? 'cur' : ''} ${online[i] === false ? 'off' : ''}"><span class="dot" style="background:${p.color}"></span><div class="nm">${esc(p.name)}${i === mySeat ? ' (du)' : ''}${online[i] === false ? ' – offline' : ''}${badges}<div class="st">🃏 ${G.handSize(p.hand)} · ✨ ${p.dev.length} · ⚔️ ${p.jaeger} · 🛤️ ${G.roadLength(s, i)}</div></div><div class="vp" title="Ruhmpunkte">${vp}⭐</div></div>`;
+  }).join('') + `<div class="hint" style="margin-top:4px">Ziel: ${G.WIN}⭐. Ruhmesblätter anderer Spieler bleiben geheim.</div>`;
+}
+function renderLog() {
+  const el = $('log');
+  el.innerHTML = state.log.slice().reverse().map((l) => `<div>${esc(l)}</div>`).join('');
+}
+function renderModal() {
+  const s = state, root = $('modalRoot');
+  let h = '';
+  if (s.pending && s.pending.type === 'discard' && s.pending.need[mySeat]) {
+    const n = s.pending.need[mySeat], sel = G.handSize(discardSel);
+    h = `<div class="overlay"><div class="modal"><h2>🦹 Der Räuber kommt!</h2><p>Du hast zu viele Karten. Wirf <b>${n}</b> ab (gewählt: ${sel}).</p>${counterRow(discardSel, 'disc')}<div class="row"><button data-discard="1" ${sel === n ? '' : 'disabled'}>Abwerfen</button></div></div></div>`;
+  } else if (s.pending && s.pending.type === 'steal' && s.current === mySeat) {
+    h = `<div class="overlay"><div class="modal"><h2>Wen beklaust du?</h2><div class="row">${s.pending.candidates.map((c) => `<button data-steal="${c}" style="background:${s.players[c].color}">${esc(s.players[c].name)} (${G.handSize(s.players[c].hand)} Karten)</button>`).join('')}</div></div></div>`;
+  } else if (s.phase === 'ended') {
+    h = `<div class="overlay"><div class="modal" style="text-align:center"><h2>🏆 ${esc(s.players[s.winner].name)} gewinnt!</h2><p>${s.players.map((p, i) => `${esc(p.name)}: ${G.totalVP(s, i)}⭐`).join(' · ')}</p>${isHost ? '<button id="btnAgain">Neue Runde mit denselben Spielern</button>' : '<p class="hint">Der Gastgeber kann eine neue Runde starten.</p>'}</div></div>`;
+  }
+  root.innerHTML = h;
+  const again = $('btnAgain'); if (again) again.onclick = () => hostStart();
+}
+$('costs').innerHTML = `Pfad: ${costStr(G.COST.pfad)}<br>Hütte: ${costStr(G.COST.huette)}<br>Turm (aus Hütte): ${costStr(G.COST.turm)}<br>Funkenkarte: ${costStr(G.COST.karte)}`;
+
+// ---------------- Lobby-Buttons ----------------
+$('btnHost').onclick = () => startHost(false);
+$('btnJoin').onclick = startJoin;
+$('btnResume').onclick = () => startHost(true);
+$('btnStart').onclick = hostStart;
+$('btnCopy').onclick = () => {
+  const url = location.href.split('#')[0] + '#' + code;
+  const text = location.protocol.startsWith('http') ? url : code;
+  navigator.clipboard.writeText(text).then(() => toast(location.protocol.startsWith('http') ? 'Link kopiert!' : 'Code kopiert!'), () => toast(text));
+};
+window.__if = { get state() { return state; }, get seat() { return mySeat; }, send };
+})();
+</script>
+</body>
+</html>
