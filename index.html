@@ -204,6 +204,13 @@ const Game = (() => {
   const fmtRes = (c) => Object.keys(c).filter((r) => c[r] > 0).map((r) => c[r] + RES_INFO[r].icon).join(' ') || 'nichts';
 
   // ---------- Brett ----------
+  // Jeder Rohstoff bekommt mindestens eine gute Zahl (5, 6, 8, 9) und höchstens zwei schlechte (2, 3, 11, 12)
+  const GOOD = [5, 6, 8, 9], BAD = [2, 3, 11, 12];
+  function numbersFair(hexes) {
+    const by = {};
+    hexes.forEach((h) => { if (h.num) (by[h.terrain] = by[h.terrain] || []).push(h.num); });
+    return Object.values(by).every((ns) => ns.some((n) => GOOD.includes(n)) && ns.filter((n) => BAD.includes(n)).length <= 2 && ns.filter((n) => n === 6 || n === 8).length <= 1);
+  }
   function maxCluster(hexes) {
     const seen = new Set(); let best = 0;
     for (const h of hexes) {
@@ -230,11 +237,12 @@ const Game = (() => {
     }
     // Zahlen verteilen, 6 und 8 nicht nebeneinander
     const nums = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
-    for (let tries = 0; tries < 500; tries++) {
+    for (let tries = 0; tries < 20000; tries++) {
       const n = shuffle(nums.slice());
       hexes.forEach((h) => (h.num = h.terrain === 'wueste' ? null : n.pop()));
       const hot = (h) => h.num === 6 || h.num === 8;
-      if (!hexes.some((h) => hot(h) && h.nb.some((j) => hot(hexes[j])))) break;
+      if (hexes.some((h) => hot(h) && h.nb.some((j) => hot(hexes[j])))) continue;
+      if (numbersFair(hexes)) break;
     }
     const vertices = [], vkey = {}, edges = [], ekey = {};
     hexes.forEach((h) => {
@@ -661,7 +669,7 @@ const Game = (() => {
     return 'Das geht gerade nicht.';
   }
 
-  return { maxCluster, tradeRate, RES, RES_INFO, TERRAIN, COST, DEV, WIN, LIMITS, newGame, apply, validHuette, validTurm, validPfad, publicVP, totalVP, handSize, canPay, roadLength, fmtRes, emptyHand };
+  return { numbersFair, maxCluster, tradeRate, RES, RES_INFO, TERRAIN, COST, DEV, WIN, LIMITS, newGame, apply, validHuette, validTurm, validPfad, publicVP, totalVP, handSize, canPay, roadLength, fmtRes, emptyHand };
 })();
 if (typeof module !== 'undefined') module.exports = Game;
 </script>
