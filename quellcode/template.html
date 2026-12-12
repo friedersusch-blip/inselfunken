@@ -141,7 +141,7 @@
     <div class="card"><h3>Chronik</h3><div id="log"></div></div>
     <div class="card costs"><h3>Baukosten & Regeln</h3>
       <div id="costs"></div>
-      <div class="hint" style="margin-top:6px">Hütte = 1 Punkt, Turm = 2 Punkte, längster Pfad (ab 5) und größte Rittermacht (ab 3) je 2 Punkte. Hütten brauchen Abstand von einem Feld zu jeder anderen Hütte. Bei einer 7 kommt der Räuber: Wer mehr als 7 Karten hat, wirft die Hälfte ab, dann wird der Räuber versetzt und blockiert sein Feld. Tauschen mit der Bank: 4 gleiche gegen 1. Mit einer Hütte oder einem Turm an einem Hafen: 3:1 (❓-Hafen) oder 2:1 für den abgebildeten Rohstoff.</div>
+      <div class="hint" style="margin-top:6px">Hütte = 1 Punkt, Turm = 2 Punkte. Jeder darf höchstens 4 Hütten gleichzeitig haben; wird eine zum Turm, ist wieder Platz frei. längster Pfad (ab 5) und größte Rittermacht (ab 3) je 2 Punkte. Hütten brauchen Abstand von einem Feld zu jeder anderen Hütte. Bei einer 7 kommt der Räuber: Wer mehr als 7 Karten hat, wirft die Hälfte ab, dann wird der Räuber versetzt und blockiert sein Feld. Tauschen mit der Bank: 4 gleiche gegen 1. Mit einer Hütte oder einem Turm an einem Hafen: 3:1 (❓-Hafen) oder 2:1 für den abgebildeten Rohstoff.</div>
     </div>
   </div>
 </div>
@@ -757,7 +757,8 @@ function renderActions() {
   const btn = (id, label, c, enabled) => `<button data-act="${id}" class="${buildMode === id ? 'on' : ''}" ${enabled ? '' : 'disabled'}>${label}${c ? `<span class="c">${costStr(c)}</span>` : ''}</button>`;
   let h = '';
   h += btn('pfad', 'Pfad', G.COST.pfad, can(G.COST.pfad) && G.validPfad(s, mySeat).length > 0);
-  h += btn('huette', 'Hütte', G.COST.huette, can(G.COST.huette) && G.validHuette(s, mySeat).length > 0);
+  const myHuetten = Object.values(s.buildings).filter((b) => b.owner === mySeat && b.type === 'huette').length;
+  h += btn('huette', `Hütte (${myHuetten}/${G.LIMITS.huette})`, G.COST.huette, can(G.COST.huette) && myHuetten < G.LIMITS.huette && G.validHuette(s, mySeat).length > 0);
   h += btn('turm', 'Turm', G.COST.turm, can(G.COST.turm) && G.validTurm(s, mySeat).length > 0);
   h += btn('karte', 'Ereigniskarte', G.COST.karte, can(G.COST.karte) && s.devDeck.length > 0);
   h += btn('end', 'Zug beenden ➡️', null, mine && s.rolled);

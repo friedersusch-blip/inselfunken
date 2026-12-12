@@ -32,7 +32,7 @@ const Game = (() => {
   const COLORS = ['#e0483e', '#3b7dd8', '#2f9e4f', '#f08c1a'];
   const COLOR_NAMES = ['Rot', 'Blau', 'Grün', 'Orange'];
   const WIN = 10;
-  const LIMITS = { pfad: 15, huette: 5, turm: 4 };
+  const LIMITS = { pfad: 15, huette: 4, turm: 4 };
 
   const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const emptyHand = () => ({ holz: 0, lehm: 0, wolle: 0, getreide: 0, erz: 0 });
@@ -43,6 +43,16 @@ const Game = (() => {
   const fmtRes = (c) => Object.keys(c).filter((r) => c[r] > 0).map((r) => c[r] + RES_INFO[r].icon).join(' ') || 'nichts';
 
   // ---------- Brett ----------
+  function maxCluster(hexes) {
+    const seen = new Set(); let best = 0;
+    for (const h of hexes) {
+      if (seen.has(h.id)) continue;
+      let size = 0; const stack = [h.id]; seen.add(h.id);
+      while (stack.length) { const c = hexes[stack.pop()]; size++; for (const n of c.nb) if (!seen.has(n) && hexes[n].terrain === h.terrain) { seen.add(n); stack.push(n); } }
+      best = Math.max(best, size);
+    }
+    return best;
+  }
   function makeBoard() {
     const S = 50, SQ3 = Math.sqrt(3);
     const coords = [];
@@ -52,6 +62,11 @@ const Game = (() => {
     const idx = {}; hexes.forEach((h) => (idx[h.q + ',' + h.r] = h.id));
     const DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
     hexes.forEach((h) => (h.nb = DIRS.map(([dq, dr]) => idx[(h.q + dq) + ',' + (h.r + dr)]).filter((x) => x !== undefined)));
+    // Nie mehr als 2 gleiche Felder zusammenhängend: neu mischen, bis jede Gruppe höchstens 2 Felder hat
+    for (let tries = 0; tries < 5000 && maxCluster(hexes) > 2; tries++) {
+      const tt = shuffle(hexes.map((h) => h.terrain));
+      hexes.forEach((h, i) => (h.terrain = tt[i]));
+    }
     // Zahlen verteilen, 6 und 8 nicht nebeneinander
     const nums = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
     for (let tries = 0; tries < 500; tries++) {
@@ -394,7 +409,7 @@ const Game = (() => {
       }
       case 'build_huette': {
         if (!s.rolled) return 'Erst würfeln.';
-        if (countOf(s, pi, 'huette') >= LIMITS.huette) return 'Du hast keine Hütten mehr (baue Türme aus).';
+        if (countOf(s, pi, 'huette') >= LIMITS.huette) return 'Du darfst höchstens 4 Hütten gleichzeitig haben. Baue eine zum Turm aus, dann ist wieder Platz.';
         if (!canPay(me.hand, COST.huette)) return 'Dafür fehlen dir Rohstoffe.';
         if (!validHuette(s, pi).includes(a.vertex)) return 'Hier geht keine Hütte.';
         pay(me.hand, COST.huette); s.buildings[a.vertex] = { owner: pi, type: 'huette' };
@@ -485,6 +500,6 @@ const Game = (() => {
     return 'Das geht gerade nicht.';
   }
 
-  return { tradeRate, RES, RES_INFO, TERRAIN, COST, DEV, WIN, LIMITS, newGame, apply, validHuette, validTurm, validPfad, publicVP, totalVP, handSize, canPay, roadLength, fmtRes, emptyHand };
+  return { maxCluster, tradeRate, RES, RES_INFO, TERRAIN, COST, DEV, WIN, LIMITS, newGame, apply, validHuette, validTurm, validPfad, publicVP, totalVP, handSize, canPay, roadLength, fmtRes, emptyHand };
 })();
 if (typeof module !== 'undefined') module.exports = Game;
