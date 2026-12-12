@@ -363,7 +363,8 @@ function render() {
   if (!state) return;
   renderBoard(); renderStatus(); renderHand(); renderActions(); renderTrade(); renderDev(); renderPlayers(); renderLog(); renderModal();
   if (state.diceV !== lastDiceV) { if (lastDiceV !== null && state.dice) animateDice(state.dice); lastDiceV = state.diceV || null; if (lastDiceV === null) lastDiceV = 0; }
-  if (state.current === mySeat && lastTurnSeen !== state.turnNo && state.phase === 'play') { lastTurnSeen = state.turnNo; if (!state.rolled && !state.pending) showTurnBanner(); }
+  if (state.current === mySeat && lastTurnSeen !== state.turnNo && state.phase === 'play') { lastTurnSeen = state.turnNo; if (!state.rolled && !state.pending) showTurnBanner(true); }
+  else if (state.phase === 'play' && state.current === mySeat && !state.rolled && !state.pending && !$('turnBanner') && tbDismissedV !== state.version) showTurnBanner(false);
 }
 
 
@@ -669,6 +670,7 @@ function renderBoard() {
   $('board').innerHTML = h;
 }
 
+$('status').addEventListener('click', (ev) => { if (ev.target.id === 'showRoll') { ev.preventDefault(); showTurnBanner(false); } });
 $('board').addEventListener('click', (ev) => {
   const t = ev.target.closest('.target'); if (!t) return;
   const mode = currentTargetMode();
@@ -690,9 +692,9 @@ function renderStatus() {
     else if (p.type === 'ghost') hint = mine ? 'Klicke auf ein Feld, um den Räuber dorthin zu stellen.' : 'Der Räuber wird versetzt …';
     else if (p.type === 'steal') hint = mine ? 'Wähle, wen du beklaust.' : 'Es wird geklaut …';
     else if (p.type === 'freeRoads') hint = mine ? `Baue noch ${p.left} kostenlose${p.left === 1 ? 'n' : ''} Pfad${p.left === 1 ? '' : 'e'}.` : '';
-  } else if (s.phase === 'play' && mine) hint = s.rolled ? 'Baue, handle oder beende deinen Zug.' : 'Würfle zuerst (oder spiele einen Ritter).';
+  } else if (s.phase === 'play' && mine) hint = s.rolled ? 'Baue, handle oder beende deinen Zug.' : 'Würfle über das Würfelfenster (oder spiele vorher einen Ritter).';
   const dice = s.dice ? `<span class="dice">${dieFace(s.dice[0])}${dieFace(s.dice[1])}</span> <b>${s.dice[0] + s.dice[1]}</b>` : '';
-  $('status').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><span class="dot" style="background:${cur.color}"></span> ${title}<div class="hintline">${esc(hint)}</div></div><div>${dice}</div></div>`;
+  $('status').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><span class="dot" style="background:${cur.color}"></span> ${title}<div class="hintline">${esc(hint)}${s.phase === 'play' && mine && !s.rolled && !s.pending ? ' <a href="#" id="showRoll">🎲 Würfelfenster öffnen</a>' : ''}</div></div><div>${dice}</div></div>`;
 }
 const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 function dieHTML(n) { return [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => `<div class="p ${PIPS[n].includes(i) ? 'on' : ''}"></div>`).join(''); }
@@ -722,16 +724,18 @@ function chime() {
     [523.25, 659.25, 783.99].forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0, now + i * .12); g.gain.linearRampToValueAtTime(.18, now + i * .12 + .02); g.gain.exponentialRampToValueAtTime(.001, now + i * .12 + .5); o.connect(g).connect(ac.destination); o.start(now + i * .12); o.stop(now + i * .12 + .55); });
   } catch (e) {}
 }
+let tbDismissedV = null;
 function hideTurnBanner() { const b = $('turnBanner'); if (b) b.remove(); }
-function showTurnBanner() {
+function showTurnBanner(fresh) {
   hideTurnBanner();
   const col = state.players[mySeat].color;
   const d = document.createElement('div'); d.id = 'turnBanner'; d.style.setProperty('--pc', col);
   let sparks = '';
   for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2, r = 150 + Math.random() * 60; sparks += `<span class="spark" style="left:50%;top:50%;--dx:${Math.cos(a) * r}px;--dy:${Math.sin(a) * r}px;animation-delay:${(i % 4) * .18}s"></span>`; }
-  d.innerHTML = `<div class="box">${sparks}<div class="dicebig">🎲</div><div class="big">Du bist dran!</div><div class="sub">Würfle, um Rohstoffe zu bekommen.</div><button id="tbRoll">🎲 Jetzt würfeln</button><span class="later">Tippe daneben, um erst zu handeln oder einen Ritter zu spielen</span></div>`;
+  d.innerHTML = `<div class="box">${sparks}<div class="dicebig">🎲</div><div class="big">Du bist dran!</div><div class="sub">Würfle, um Rohstoffe zu bekommen.</div><button id="tbRoll">🎲 Jetzt würfeln</button><span class="later">Tippe daneben, um vorher einen Ritter zu spielen. Das Fenster kommt danach wieder.</span></div>`;
   document.body.appendChild(d);
-  d.addEventListener('click', (ev) => { if (ev.target.id === 'tbRoll') send({ type: 'roll' }); hideTurnBanner(); });
+  d.addEventListener('click', (ev) => { if (ev.target.id === 'tbRoll') send({ type: 'roll' }); else tbDismissedV = state.version; hideTurnBanner(); });
+  if (!fresh) return;
   if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (e) {} }
   chime();
 }
@@ -752,7 +756,6 @@ function renderActions() {
   const can = (c) => mine && s.rolled && G.canPay(me.hand, c);
   const btn = (id, label, c, enabled) => `<button data-act="${id}" class="${buildMode === id ? 'on' : ''}" ${enabled ? '' : 'disabled'}>${label}${c ? `<span class="c">${costStr(c)}</span>` : ''}</button>`;
   let h = '';
-  h += btn('roll', '🎲 Würfeln', null, mine && !s.rolled).replace('<button data-act="roll" class="', `<button data-act="roll" class="${mine && !s.rolled ? 'rollme ' : ''}`);
   h += btn('pfad', 'Pfad', G.COST.pfad, can(G.COST.pfad) && G.validPfad(s, mySeat).length > 0);
   h += btn('huette', 'Hütte', G.COST.huette, can(G.COST.huette) && G.validHuette(s, mySeat).length > 0);
   h += btn('turm', 'Turm', G.COST.turm, can(G.COST.turm) && G.validTurm(s, mySeat).length > 0);
