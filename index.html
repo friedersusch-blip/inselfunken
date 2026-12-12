@@ -114,7 +114,8 @@
     #game { flex-direction: column; padding: 6px; }
     #boardWrap { position: relative; width: 100%; }
     #boardWrap.b3mode { position: sticky; top: 0; z-index: 5; height: 56vh; height: 56svh; min-height: 300px; border-radius: 0 0 16px 16px; margin: -6px -6px 0; width: calc(100% + 12px); }
-    #viewBtns button { padding: 6px 9px; }
+    #viewBtns button { padding: 6px 10px; }
+    #viewBtns button span { display: none; }
     #side { max-width: none; width: 100%; }
   }
 </style>
@@ -144,7 +145,7 @@
 
 <div id="game" class="hidden">
   <div id="boardWrap"><svg id="board" viewBox="-312 -298 624 596"></svg><div id="board3d"></div>
-    <div id="viewBtns"><button id="vbReset" title="Ansicht zurücksetzen">⟲ Ansicht</button><button id="vbTop" title="Von oben ansehen">⬇ Draufsicht</button><button id="vb2d" title="Zwischen 3D und 2D wechseln">2D</button></div>
+    <div id="viewBtns"><button id="vbReset" title="Ansicht zurücksetzen">⟲<span> Ansicht</span></button><button id="vbTop" title="Von oben ansehen">⬇<span> Draufsicht</span></button><button id="vb2d" title="Zwischen 3D und 2D wechseln">2D</button></div>
     <div id="diceSum"></div><div id="boardHint" class="hidden"></div></div>
   <div id="side">
     <div class="card" id="status"></div>
@@ -5669,10 +5670,12 @@ function renderActions() {
   const can = (c) => mine && s.rolled && G.canPay(me.hand, c);
   const btn = (id, label, c, enabled) => `<button data-act="${id}" class="${buildMode === id ? 'on' : ''}" ${enabled ? '' : 'disabled'}>${label}${c ? `<span class="c">${costStr(c)}</span>` : ''}</button>`;
   let h = '';
-  h += btn('pfad', 'Pfad', G.COST.pfad, can(G.COST.pfad) && G.validPfad(s, mySeat).length > 0);
+  const myRoads = Object.values(s.roads).filter((o) => o === mySeat).length;
+  const myTuerme = Object.values(s.buildings).filter((b) => b.owner === mySeat && b.type === 'turm').length;
+  h += btn('pfad', 'Pfad', G.COST.pfad, can(G.COST.pfad) && myRoads < G.LIMITS.pfad && G.validPfad(s, mySeat).length > 0);
   const myHuetten = Object.values(s.buildings).filter((b) => b.owner === mySeat && b.type === 'huette').length;
   h += btn('huette', `Hütte (${myHuetten}/${G.LIMITS.huette})`, G.COST.huette, can(G.COST.huette) && myHuetten < G.LIMITS.huette && G.validHuette(s, mySeat).length > 0);
-  h += btn('turm', 'Turm', G.COST.turm, can(G.COST.turm) && G.validTurm(s, mySeat).length > 0);
+  h += btn('turm', 'Turm', G.COST.turm, can(G.COST.turm) && myTuerme < G.LIMITS.turm && G.validTurm(s, mySeat).length > 0);
   h += btn('karte', 'Ereigniskarte', G.COST.karte, can(G.COST.karte) && s.devDeck.length > 0);
   h += btn('end', 'Zug beenden ➡️', null, mine && s.rolled);
   if (buildMode) h += `<div class="hint" style="width:100%">Klicke auf einen leuchtenden Platz auf dem Brett. <a href="#" data-act="cancelbuild">Abbrechen</a></div>`;
