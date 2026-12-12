@@ -5015,8 +5015,19 @@ function peerOptions() {
   const [host, port, path] = ps.split(':');
   return { host, port: Number(port), path: path || '/', secure: false, debug: 1 };
 }
-const token = store.get('if-token') || Math.random().toString(36).slice(2) + Date.now().toString(36);
-store.set('if-token', token);
+// Jeder Tab hat seine eigene Spieler-Kennung (sessionStorage), damit mehrere Tabs im selben Browser
+// als verschiedene Spieler zählen. Nach einem Neuladen bleibt sie erhalten.
+const tabStore = {
+  get(k) { try { return window.sessionStorage.getItem(k); } catch (e) { return k in mem ? mem[k] : null; } },
+  set(k, v) { try { window.sessionStorage.setItem(k, v); } catch (e) { mem[k] = v; } },
+};
+const newToken = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
+let token = tabStore.get('if-token') || newToken();
+tabStore.set('if-token', token);
+// Kennung des Browsers: erkennt einen Spieler wieder, der den Tab geschlossen und den Link neu geöffnet hat (zusammen mit dem Namen)
+const btoken = store.get('if-btoken') || newToken();
+store.set('if-btoken', btoken);
+let joinName = null;
 
 let peer = null, isHost = false, code = null, mySeat = null;
 let state = null;          // Spielstand
@@ -5045,13 +5056,13 @@ if (saved && saved.state && saved.state.phase !== 'ended') $('resumeBox').classL
 // ---------------- Host ----------------
 function saveHost() {
   if (!isHost) return;
-  store.set('if-hostgame', JSON.stringify({ code, state, seats: lobby.map((p) => ({ name: p.name, token: p.token })) }));
+  store.set('if-hostgame', JSON.stringify({ code, state, seats: lobby.map((p) => ({ name: p.name, token: p.token, btoken: p.btoken || null })) }));
 }
 function startHost(resume) {
   const name = resume ? null : myName();
   if (!resume && !name) return toast('Bitte gib zuerst deinen Namen ein.');
   isHost = true;
-  if (resume) { code = saved.code; state = saved.state; lobby = saved.seats.map((p) => ({ ...p, conn: null })); mySeat = lobby.findIndex((p) => p.token === token); if (mySeat < 0) mySeat = 0; }
+  if (resume) { code = saved.code; state = saved.state; lobby = saved.seats.map((p) => ({ ...p, conn: null })); mySeat = lobby.findIndex((p) => p.token === token); if (mySeat < 0) mySeat = 0; lobby[mySeat].token = token; }
   else { code = genCode(); lobby = [{ name, token, conn: null }]; mySeat = 0; state = null; }
   $('lobbyMsg').textContent = 'Verbinde mit dem Vermittlungsdienst …';
   if (typeof Peer === 'undefined') { $('lobbyMsg').textContent = 'Die Verbindungs-Bibliothek fehlt. Öffne die Datei direkt im Browser.'; return; }
@@ -5077,14 +5088,19 @@ function hostReceive(conn, m) {
   if (!m || typeof m !== 'object') return;
   if (m.t === 'join') {
     const name = String(m.name || '').trim().slice(0, 16) || 'Gast';
-    let seat = lobby.findIndex((p) => p.token === m.token);
-    if (seat < 0 && state) seat = lobby.findIndex((p) => !p.conn && p.token !== token && p.name.toLowerCase() === name.toLowerCase());
+    // Gleicher Browser wie der Gastgeber (z. B. zweiter Tab): eigene Kennung vergeben, nie den Gastgeber-Platz übernehmen
+    const fresh = m.token === token ? newToken() : null;
+    const ptoken = fresh || m.token;
+    const nm = name.toLowerCase();
+    let seat = fresh ? -1 : lobby.findIndex((p, i) => i !== mySeat && p.token === m.token);
+    if (seat < 0 && m.btoken) seat = lobby.findIndex((p, i) => i !== mySeat && p.btoken === m.btoken && p.name.toLowerCase() === nm);
+    if (seat < 0) seat = lobby.findIndex((p, i) => i !== mySeat && !(p.conn && p.conn.open) && p.name.toLowerCase() === nm);
     if (seat < 0) {
       if (state) { conn.send({ t: 'reject', msg: 'Das Spiel läuft schon. Tritt mit demselben Namen bei, um deinen Platz zurückzubekommen.' }); return; }
       if (lobby.length >= 4) { conn.send({ t: 'reject', msg: 'Das Spiel ist schon voll (4 Spieler).' }); return; }
-      lobby.push({ name, token: m.token, conn }); seat = lobby.length - 1;
-    } else { lobby[seat].conn = conn; lobby[seat].token = m.token; }
-    conn.send({ t: 'welcome', seat, code });
+      lobby.push({ name, token: ptoken, btoken: m.btoken || null, conn }); seat = lobby.length - 1;
+    } else { lobby[seat].conn = conn; lobby[seat].token = ptoken; if (m.btoken) lobby[seat].btoken = m.btoken; }
+    conn.send({ t: 'welcome', seat, code, token: ptoken });
     broadcast(); return;
   }
   const seat = lobby.findIndex((p) => p.conn === conn);
@@ -5117,7 +5133,7 @@ function startJoin() {
   if (!name) return toast('Bitte gib zuerst deinen Namen ein.');
   const c = $('codeIn').value.trim().toUpperCase();
   if (c.length !== 5) return toast('Der Spielcode hat 5 Zeichen.');
-  code = c; isHost = false;
+  code = c; isHost = false; joinName = name;
   $('lobbyMsg').textContent = 'Verbinde …';
   if (!peer || peer.destroyed) {
     if (typeof Peer === 'undefined') { $('lobbyMsg').textContent = 'Die Verbindungs-Bibliothek fehlt. Öffne die Datei direkt im Browser.'; return; }
@@ -5133,10 +5149,17 @@ function startJoin() {
 }
 function connectToHost() {
   hostConn = peer.connect(PREFIX + code, { reliable: true });
-  hostConn.on('open', () => hostConn.send({ t: 'join', name: store.get('if-name'), token }));
+  // Kommt nach 15 Sekunden keine Antwort vom Gastgeber, nicht ewig „Verbinde …“ zeigen
+  clearTimeout(connectToHost.h);
+  connectToHost.h = setTimeout(() => {
+    if (mySeat !== null) return;
+    $('lobbyMsg').textContent = 'Der Gastgeber antwortet nicht. Öffnet das Spiel alle über denselben Internet-Link (nicht als Datei aus einem Chat), und der Gastgeber muss die Seite offen lassen. Dann „Neu verbinden“ tippen.';
+    showReconnect();
+  }, 15000);
+  hostConn.on('open', () => hostConn.send({ t: 'join', name: joinName || store.get('if-name'), token, btoken }));
   hostConn.on('data', (m) => {
     if (!m || typeof m !== 'object') return;
-    if (m.t === 'welcome') { mySeat = m.seat; hideReconnect(); showWait(); }
+    if (m.t === 'welcome') { clearTimeout(connectToHost.h); mySeat = m.seat; if (m.token && m.token !== token) { token = m.token; tabStore.set('if-token', token); } hideReconnect(); showWait(); }
     else if (m.t === 'reject') { $('lobbyMsg').textContent = m.msg; toast(m.msg, 5000); }
     else if (m.t === 'err') toast(m.msg);
     else receive(m);
