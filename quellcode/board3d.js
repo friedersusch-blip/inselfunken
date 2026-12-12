@@ -119,7 +119,7 @@ export function create(container, opts = {}) {
     W = w; H = h;
     renderer.setSize(W, H, false);
     camera.aspect = W / H; camera.updateProjectionMatrix();
-    dice.layout(W / H);
+    dice.layout(W / H, W);
     if (!userMoved) resetView();
     wake(300);
   }
@@ -347,7 +347,7 @@ export function create(container, opts = {}) {
   canvas.addEventListener('webglcontextlost', (ev) => { ev.preventDefault(); if (!disposed && opts.onLost) opts.onLost(); });
 
   // ---------- Würfeln ----------
-  function rollDice(values, onSettled) { dice.layout(W / H); dice.roll(values, onSettled); wake(4000); }
+  function rollDice(values, onSettled) { dice.layout(W / H, W); dice.roll(values, onSettled); wake(4000); }
 
   // ---------- Schleife ----------
   let running = true, lastRender = 0, shadowsDirty = true, lastAz = null, lastBusy = 0;

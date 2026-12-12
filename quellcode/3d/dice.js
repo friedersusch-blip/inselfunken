@@ -135,9 +135,9 @@ export function createDice() {
     return { m, blob };
   });
   let bounds = { hx: 4, hz: 3 }, anim = null;
-  function layout(aspect) {
+  function layout(aspect, width = 800) {
     cam.aspect = aspect;
-    const H = 17;
+    const H = width < 520 ? 13.5 : 17; // auf kleinen Bildschirmen größere Würfel
     cam.position.set(0, H, H * 0.28); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix();
     // sichtbaren Bereich auf dem Boden bestimmen
     const ray = new THREE.Raycaster(), pl = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
