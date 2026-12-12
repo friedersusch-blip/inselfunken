@@ -1,0 +1,539 @@
+// Landschaft: Felder mit Höhenrelief, Insel, Strand, Meer, Häfen, Zahlenchips, Deko
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { makeNoise, rng, smooth } from './noise.js';
+import { tokenTexture, harborTexture } from './textures.js';
+import * as MD from './models.js';
+
+export const SCALE = 1 / 50;     // SVG-Koordinaten -> Welt
+export const TILE_R = 0.985;     // sichtbarer Radius eines Feldes (kleine Fuge)
+export const WATER_Y = -0.3;
+export const ROBBER_SPOT = [0.42, 0.27];
+const SQ3 = Math.sqrt(3);
+
+const N1 = makeNoise(101), N2 = makeNoise(202), N3 = makeNoise(303);
+// Hex-Abstand: 0 in der Mitte, 1 an den Kanten (Radius 1)
+const CORNERS = [0, 1, 2, 3, 4, 5].map((i) => { const a = (Math.PI / 180) * (60 * i - 30); return [Math.cos(a), Math.sin(a)]; });
+export const hexD = (x, z) => Math.max(Math.abs(x), Math.abs(0.5 * x + 0.866025 * z), Math.abs(-0.5 * x + 0.866025 * z)) / 0.866025;
+
+// ---------- Höhenfunktion je Gelände ----------
+function tileInfo(h, seed) {
+  const R = rng(seed * 7919 + 13);
+  const info = { R, cx: h.x * SCALE, cz: h.y * SCALE, terrain: h.terrain };
+  const ang = () => R() * Math.PI * 2;
+  // besondere Stellen im Ring (nicht am Räuberplatz, Berge lieber hinten)
+  const ringSpot = (rMin, rMax, back) => {
+    for (let k = 0; k < 60; k++) {
+      const a = ang(), r = rMin + R() * (rMax - rMin), x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (back && z > -0.15) continue;
+      if (Math.hypot(x - ROBBER_SPOT[0], z - ROBBER_SPOT[1]) < 0.3) continue;
+      if (hexD(x, z) > 0.75) continue;
+      return [x, z];
+    }
+    return [-0.3, -0.45];
+  };
+  info.spot = ringSpot(0.45, 0.6, h.terrain === 'gebirge' || h.terrain === 'feld');
+  info.spot2 = ringSpot(0.45, 0.62, false);
+  return info;
+}
+function rawHeight(t, wx, wz, lx, lz) {
+  switch (t.terrain) {
+    case 'wald': return 0.045 + 0.06 * (N1.fbm(wx * 2.2, wz * 2.2, 3) + 0.4);
+    case 'huegel': {
+      const base = 0.24 * (0.5 + 0.7 * N2.fbm(wx * 1.9 + 3, wz * 1.9, 4));
+      const terr = Math.round(base * 40) / 40;
+      const pit = Math.exp(-((lx - t.spot[0]) ** 2 + (lz - t.spot[1]) ** 2) / 0.014);
+      return (base * 0.5 + terr * 0.5) - pit * 0.15;
+    }
+    case 'weide': return 0.075 * (0.55 + 0.7 * N1.fbm(wx * 1.6 + 9, wz * 1.6, 3));
+    case 'feld': return 0.018 * (0.5 + N3.fbm(wx * 2, wz * 2, 2));
+    case 'gebirge': {
+      const back = 0.5 + 0.5 * smooth(0.35, -0.45, lz);
+      const ridge = N2.ridged(wx * 1.35 + 7, wz * 1.35 + 3, 5);
+      const peak = Math.exp(-((lx - t.spot[0]) ** 2 + (lz - t.spot[1]) ** 2) / 0.07);
+      return (0.1 + 0.62 * Math.pow(ridge, 1.35) + 0.42 * peak) * back;
+    }
+    case 'wueste': {
+      const f = N3.fbm(wx * 1.3, wz * 1.3, 3);
+      const dune = Math.pow(0.5 + 0.5 * Math.sin(wx * 4.4 + wz * 1.7 + f * 3), 2);
+      return 0.035 + 0.1 * dune;
+    }
+  }
+  return 0;
+}
+function weight(t, lx, lz) {
+  const d = hexD(lx, lz), r = Math.hypot(lx, lz);
+  const wEdge = 1 - smooth(0.6, 0.93, d);
+  const wTok = t.terrain === 'wueste' ? 1 : smooth(0.25, 0.42, r);
+  const wRob = smooth(0.1, 0.24, Math.hypot(lx - ROBBER_SPOT[0], lz - ROBBER_SPOT[1]));
+  let dc = 9; for (const [cx, cz] of CORNERS) { const v = Math.hypot(lx - cx, lz - cz); if (v < dc) dc = v; }
+  const wCorner = smooth(0.2, 0.36, dc);
+  return wEdge * wTok * wRob * wCorner;
+}
+export function heightAt(t, lx, lz) {
+  const wx = t.cx + lx, wz = t.cz + lz;
+  const d = hexD(lx, lz), r = Math.hypot(lx, lz);
+  const micro = 0.012 * N3.noise(wx * 9, wz * 9) * (1 - smooth(0.84, 0.96, d)) * smooth(0.2, 0.3, r);
+  return rawHeight(t, wx, wz, lx, lz) * weight(t, lx, lz) + micro;
+}
+
+// ---------- Sechseck-Raster ----------
+function hexGrid(N, R) {
+  const xs = [0], zs = [0], ring = [0], start = [0];
+  const C = []; for (let i = 0; i < 6; i++) { const a = (Math.PI / 180) * (60 * i - 30); C.push([Math.cos(a), Math.sin(a)]); }
+  for (let k = 1; k <= N; k++) {
+    start.push(xs.length); const t = (k / N) * R;
+    for (let s = 0; s < 6; s++) { const c0 = C[s], c1 = C[(s + 1) % 6]; for (let j = 0; j < k; j++) { const f = j / k; xs.push((c0[0] + (c1[0] - c0[0]) * f) * t); zs.push((c0[1] + (c1[1] - c0[1]) * f) * t); ring.push(k); } }
+  }
+  const idx = [];
+  for (let k = 1; k <= N; k++) {
+    const I0 = start[k - 1], ci = k === 1 ? 1 : 6 * (k - 1), O0 = start[k], co = 6 * k;
+    for (let s = 0; s < 6; s++) for (let j = 0; j < k; j++) {
+      const o1 = O0 + ((s * k + j) % co), o2 = O0 + ((s * k + j + 1) % co);
+      const i1 = k === 1 ? 0 : I0 + ((s * (k - 1) + j) % ci);
+      idx.push(o1, i1, o2);
+      if (j < k - 1) { const i2 = I0 + ((s * (k - 1) + j + 1) % ci); idx.push(i1, i2, o2); }
+    }
+  }
+  return { xs, zs, ring, start, idx, N };
+}
+
+// Farben (Multiplikator für die Textur) je Gelände
+const tmpC = new THREE.Color();
+function vertexColor(t, h, slope, wx, wz, lx, lz, out) {
+  const n = N1.noise(wx * 3.1, wz * 3.1) * 0.5 + 0.5;
+  switch (t.terrain) {
+    case 'wald': out.setRGB(0.78 + n * 0.2, 0.82 + n * 0.18, 0.75 + n * 0.15); break;
+    case 'huegel': {
+      const pit = Math.exp(-((lx - t.spot[0]) ** 2 + (lz - t.spot[1]) ** 2) / 0.01);
+      out.setRGB(0.92 + n * 0.08, 0.86 + n * 0.1, 0.84 + n * 0.08);
+      out.lerp(tmpC.setRGB(0.55, 0.36, 0.3), pit * 0.85);
+      break;
+    }
+    case 'weide': out.setRGB(0.86 + n * 0.14, 0.9 + n * 0.1, 0.8 + n * 0.12); break;
+    case 'feld': out.setRGB(0.93 + n * 0.07, 0.93 + n * 0.07, 0.9 + n * 0.08); break;
+    case 'gebirge': {
+      const low = new THREE.Color(0.5, 0.6, 0.34), rock = new THREE.Color(0.58 + n * 0.08, 0.54 + n * 0.07, 0.5 + n * 0.06), snow = new THREE.Color(1, 1, 1);
+      out.copy(low).lerp(rock, smooth(0.04, 0.17, h + slope * 0.1));
+      out.lerp(snow, smooth(0.4, 0.55, h + (1 - slope) * 0.08 - slope * 0.25 + n * 0.06));
+      break;
+    }
+    case 'wueste': out.setRGB(0.9 + n * 0.1, 0.88 + n * 0.1, 0.84 + n * 0.1); out.multiplyScalar(0.85 + 0.15 * smooth(0.02, 0.1, h)); break;
+    default: out.setRGB(1, 1, 1);
+  }
+  return out;
+}
+
+// ---------- Gelände-Material mit Hervorhebung einzelner Felder ----------
+export function patchTerrainMaterial(mat, shared) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTileState = shared.tileState;
+    sh.uniforms.uTime = shared.time;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float tileId;\nattribute float hexd;\nuniform float uTileState[19];\nvarying float vTS;\nvarying float vHexd;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTS = uTileState[int(tileId + 0.5)];\nvHexd = hexd;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying float vTS;\nvarying float vHexd;')
+      .replace('#include <opaque_fragment>', `
+        if (vTS > 0.5 && vTS < 1.5) {
+          float l = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
+          outgoingLight = mix(outgoingLight, vec3(l) * vec3(0.7, 0.7, 0.9), 0.4) * 0.5;
+        } else if (vTS > 1.5) {
+          float pulse = 0.5 + 0.5 * sin(uTime * 4.0);
+          float rim = smoothstep(0.84, 0.975, vHexd);
+          vec3 gc = vTS < 2.5 ? vec3(1.0, 0.82, 0.3) : vec3(0.85, 0.95, 1.0);
+          outgoingLight += gc * rim * (0.45 + 0.55 * pulse) + gc * (vTS < 2.5 ? 0.07 : 0.04) * pulse;
+        }
+        #include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => 'terrainTS';
+  return mat;
+}
+
+// ---------- Wasser ----------
+function waterMaterial(shoreTex, extent, sunDir) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: true,
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+      uTime: { value: 0 }, uShore: { value: null }, uExtent: { value: extent }, uSun: { value: sunDir.clone() },
+      uDeep: { value: new THREE.Color(0x0b4f7a) }, uShallow: { value: new THREE.Color(0x3cc4c4) }, uSky: { value: new THREE.Color(0xbfe3f2) },
+    }]),
+    vertexShader: `
+      varying vec3 vWorld;
+      #include <fog_pars_vertex>
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorld = wp.xyz;
+        vec4 mvPosition = viewMatrix * wp;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      uniform float uTime; uniform sampler2D uShore; uniform float uExtent; uniform vec3 uSun, uDeep, uShallow, uSky;
+      varying vec3 vWorld;
+      #include <fog_pars_fragment>
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y); }
+      float waves(vec2 p) { float t = uTime;
+        return vnoise(p * 1.7 + vec2(t * 0.22, t * 0.1)) * 0.5 + vnoise(p * 3.9 - vec2(t * 0.17, -t * 0.27)) * 0.3 + vnoise(p * 8.7 + vec2(-t * 0.38, t * 0.33)) * 0.2; }
+      void main() {
+        vec2 p = vWorld.xz;
+        vec2 suv = p / (2.0 * uExtent) + 0.5;
+        float sd = texture2D(uShore, clamp(suv, 0.0, 1.0)).r * 2.5;
+        if (suv.x < 0.0 || suv.y < 0.0 || suv.x > 1.0 || suv.y > 1.0) sd = 2.5;
+        float e = 0.05;
+        float h0 = waves(p), hx = waves(p + vec2(e, 0.0)), hz = waves(p + vec2(0.0, e));
+        vec3 n = normalize(vec3(-(hx - h0) / e * 0.07, 1.0, -(hz - h0) / e * 0.07));
+        vec3 V = normalize(cameraPosition - vWorld);
+        float depth = smoothstep(0.15, 1.7, sd);
+        vec3 col = mix(uShallow, uDeep, depth);
+        float fres = pow(1.0 - max(dot(n, V), 0.0), 3.0);
+        col = mix(col, uSky, fres * 0.6);
+        vec3 R = reflect(-uSun, n);
+        float spec = pow(max(dot(R, V), 0.0), 110.0) * 1.8;
+        float band = sin(sd * 26.0 - uTime * 1.5 + vnoise(p * 5.0) * 5.0) * 0.5 + 0.5;
+        float foam = smoothstep(0.5, 0.2, sd) * smoothstep(0.62, 0.95, band * 0.75 + vnoise(p * 13.0 + uTime * 0.3) * 0.45);
+        foam = max(foam, smoothstep(0.37, 0.31, sd) * (0.5 + 0.5 * vnoise(p * 22.0 - uTime * 0.8)));
+        col = mix(col, vec3(0.96, 0.98, 1.0), clamp(foam, 0.0, 1.0) * 0.85);
+        col += vec3(1.0, 0.95, 0.85) * spec;
+        float alpha = mix(0.3, 0.95, smoothstep(0.3, 1.1, sd));
+        alpha = max(alpha, foam * 0.9);
+        gl_FragColor = vec4(col, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`,
+  });
+}
+
+// ---------- Welt bauen ----------
+export function buildWorld(board, ctx) {
+  const { tex, atlas, natureMat, atlasMat, buildMatStd, shared, quality } = ctx;
+  const group = new THREE.Group();
+  const disposables = [];
+  const keep = (x) => { disposables.push(x); return x; };
+  const infos = board.hexes.map((h) => tileInfo(h, h.id + 1 + h.terrain.length * 31));
+
+  // ---- Feld-Geometrien ----
+  const byType = {};
+  const cliffParts = [];
+  const cliffCol = { wald: 0x6b5a40, huegel: 0x8a4a2c, weide: 0x6e6040, feld: 0x7d6a45, gebirge: 0x6d6a66, wueste: 0xb49a6a };
+  const col = new THREE.Color();
+  board.hexes.forEach((h, hi) => {
+    const t = infos[hi];
+    const N = t.terrain === 'gebirge' ? (quality.low ? 16 : 22) : (quality.low ? 10 : 14);
+    const grid = hexGrid(N, TILE_R);
+    const n = grid.xs.length;
+    const pos = new Float32Array(n * 3), uv = new Float32Array(n * 2), tid = new Float32Array(n), hd = new Float32Array(n);
+    const uvS = t.terrain === 'feld' ? 0.45 : 0.85;
+    for (let i = 0; i < n; i++) {
+      const lx = grid.xs[i], lz = grid.zs[i];
+      let y = heightAt(t, lx, lz);
+      if (grid.ring[i] === N) y = -0.012;
+      pos[i * 3] = t.cx + lx; pos[i * 3 + 1] = y; pos[i * 3 + 2] = t.cz + lz;
+      uv[i * 2] = (t.cx + lx) * uvS; uv[i * 2 + 1] = (t.cz + lz) * uvS;
+      tid[i] = h.id; hd[i] = hexD(lx, lz);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setAttribute('tileId', new THREE.BufferAttribute(tid, 1));
+    g.setAttribute('hexd', new THREE.BufferAttribute(hd, 1));
+    g.setIndex(grid.idx);
+    g.computeVertexNormals();
+    // Wenn die Dreiecke nach unten zeigen: Reihenfolge umdrehen
+    if (g.attributes.normal.getY(0) < 0) { const ix = g.index.array; for (let i = 0; i < ix.length; i += 3) { const tmp = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = tmp; } g.computeVertexNormals(); }
+    const cols = new Float32Array(n * 3), nrm = g.attributes.normal;
+    for (let i = 0; i < n; i++) {
+      const slope = 1 - nrm.getY(i);
+      vertexColor(t, pos[i * 3 + 1], slope, pos[i * 3], pos[i * 3 + 2], grid.xs[i], grid.zs[i], col);
+      if (grid.ring[i] >= N - 1) col.multiplyScalar(0.9);
+      cols[i * 3] = col.r; cols[i * 3 + 1] = col.g; cols[i * 3 + 2] = col.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    (byType[t.terrain] = byType[t.terrain] || []).push(g);
+    // Seitenkante
+    const s0 = grid.start[N], cnt = 6 * N;
+    const cp = [], cn = [], cu = [], cc = [];
+    const cc0 = new THREE.Color(cliffCol[t.terrain]);
+    for (let j = 0; j < cnt; j++) {
+      const a = s0 + j, b = s0 + ((j + 1) % cnt);
+      const ax = pos[a * 3], az = pos[a * 3 + 2], bx = pos[b * 3], bz = pos[b * 3 + 2];
+      const ay = pos[a * 3 + 1], by = pos[b * 3 + 1], bot = -0.34;
+      const nx = (az - bz), nz = -(ax - bx), nl = Math.hypot(nx, nz) || 1;
+      let ox = nx / nl, oz = nz / nl;
+      if (ox * (ax - t.cx) + oz * (az - t.cz) < 0) { ox = -ox; oz = -oz; }
+      const u0 = j / cnt * 6, u1 = (j + 1) / cnt * 6;
+      const quad = [[ax, ay, az, u0, ay * 2], [bx, by, bz, u1, by * 2], [bx, bot, bz, u1, bot * 2], [ax, bot, az, u0, bot * 2]];
+      const tri = (p, q, r) => { for (const v of [p, q, r]) { cp.push(v[0], v[1], v[2]); cn.push(ox, 0, oz); cu.push(v[3], v[4]); const k = v[1] > -0.05 ? 1 : 0.7; cc.push(cc0.r * k, cc0.g * k, cc0.b * k); } };
+      // Außenseite nach außen orientiert
+      const ex = bx - ax, ez = bz - az, cross = ex * oz - ez * ox;
+      if (cross < 0) { tri(quad[0], quad[3], quad[1]); tri(quad[1], quad[3], quad[2]); } else { tri(quad[0], quad[1], quad[3]); tri(quad[1], quad[2], quad[3]); }
+    }
+    const cg = new THREE.BufferGeometry();
+    cg.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); cg.setAttribute('normal', new THREE.Float32BufferAttribute(cn, 3));
+    cg.setAttribute('uv', new THREE.Float32BufferAttribute(cu, 2)); cg.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3));
+    cliffParts.push(cg);
+  });
+  const terrainMeshes = [];
+  for (const [type, parts] of Object.entries(byType)) {
+    const geo = keep(mergeGeometries(parts));
+    parts.forEach((p) => p.dispose());
+    const mat = keep(patchTerrainMaterial(new THREE.MeshLambertMaterial({ map: tex[type], vertexColors: true }), shared));
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true; mesh.castShadow = type === 'gebirge' || type === 'huegel';
+    mesh.userData.terrain = type;
+    group.add(mesh); terrainMeshes.push(mesh);
+  }
+  {
+    const geo = keep(mergeGeometries(cliffParts)); cliffParts.forEach((p) => p.dispose());
+    const mesh = new THREE.Mesh(geo, keep(new THREE.MeshLambertMaterial({ map: tex.cliff, vertexColors: true })));
+    mesh.receiveShadow = true; group.add(mesh);
+  }
+
+  // ---- Insel (Strand und Meeresboden) ----
+  const centers = infos.map((t) => [t.cx, t.cz]);
+  const sdIsland = (x, z) => { let d = 1e9; for (const [cx, cz] of centers) { const v = hexD(x - cx, z - cz) * 0.866025 - 0.866025 * TILE_R; if (v < d) d = v; } return d + 0.07 * N2.noise(x * 1.7, z * 1.7) + 0.03 * N1.noise(x * 5, z * 5); };
+  {
+    const L = 6.8, RES = quality.low ? 110 : 160;
+    const g = new THREE.PlaneGeometry(L * 2, L * 2, RES, RES); g.rotateX(-Math.PI / 2);
+    const P = g.attributes.position, cols = new Float32Array(P.count * 3), uvA = g.attributes.uv;
+    const dry = new THREE.Color(1, 0.97, 0.9), wet = new THREE.Color(0.74, 0.66, 0.52), bed = new THREE.Color(0.55, 0.6, 0.5), deep = new THREE.Color(0.28, 0.36, 0.38);
+    for (let i = 0; i < P.count; i++) {
+      const x = P.getX(i), z = P.getZ(i), sd = sdIsland(x, z);
+      const y = sd < 0 ? -0.2 : -0.17 - 0.17 * smooth(0, 0.45, sd) - 0.8 * smooth(0.35, 1.7, sd) + 0.02 * N1.fbm(x * 3, z * 3, 2);
+      P.setY(i, y);
+      uvA.setXY(i, x * 0.9, z * 0.9);
+      if (sd < 0.005) col.setRGB(0.25, 0.2, 0.15); else col.copy(dry).lerp(wet, smooth(0.18, 0.34, sd)).lerp(bed, smooth(0.36, 0.6, sd)).lerp(deep, smooth(0.6, 1.5, sd));
+      cols[i * 3] = col.r; cols[i * 3 + 1] = col.g; cols[i * 3 + 2] = col.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    g.computeVertexNormals();
+    keep(g);
+    const mesh = new THREE.Mesh(g, keep(new THREE.MeshLambertMaterial({ map: tex.sand, vertexColors: true })));
+    mesh.receiveShadow = true; group.add(mesh);
+  }
+  // ---- Meer ----
+  let water;
+  {
+    const E = 8, RES = 160, data = new Uint8Array(RES * RES * 4);
+    for (let j = 0; j < RES; j++) for (let i = 0; i < RES; i++) {
+      const x = ((i + 0.5) / RES * 2 - 1) * E, z = ((j + 0.5) / RES * 2 - 1) * E;
+      const v = Math.max(0, Math.min(255, Math.round(sdIsland(x, z) / 2.5 * 255)));
+      const k = (j * RES + i) * 4; data[k] = v; data[k + 1] = v; data[k + 2] = v; data[k + 3] = 255;
+    }
+    const shoreTex = keep(new THREE.DataTexture(data, RES, RES, THREE.RGBAFormat));
+    shoreTex.magFilter = THREE.LinearFilter; shoreTex.minFilter = THREE.LinearFilter; shoreTex.needsUpdate = true;
+    const mat = keep(waterMaterial(shoreTex, E, ctx.sunDir));
+    mat.uniforms.uShore.value = shoreTex;
+    const g = keep(new THREE.PlaneGeometry(160, 160)); g.rotateX(-Math.PI / 2);
+    water = new THREE.Mesh(g, mat); water.position.y = WATER_Y; water.renderOrder = 2;
+    group.add(water);
+  }
+
+  // ---- Deko ----
+  const props = new MD.GB();
+  const inst = { conifer: [], leaf: [], bush: [], sheep: [], rock: [], bricks: [], hay: [], boat: [] };
+  const mtx = (x, y, z, ry, s, sy) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(s, sy || s, s));
+  const windmills = [];
+  const density = quality.low ? 0.6 : 1;
+  board.hexes.forEach((h, hi) => {
+    const t = infos[hi], R = rng(h.id * 31 + 7);
+    const placed = [];
+    const free = (x, z, minD, rMin = 0.42) => {
+      const r = Math.hypot(x, z), d = hexD(x, z);
+      if (d > 0.8 || r < rMin + (z > 0 ? 0.04 : 0)) return false;
+      if (Math.hypot(x - ROBBER_SPOT[0], z - ROBBER_SPOT[1]) < 0.2) return false;
+      if (placed.some((p) => Math.hypot(p[0] - x, p[1] - z) < Math.max(minD, p[2]))) return false;
+      return true;
+    };
+    const sample = (count, minD, cb, rMin) => {
+      let made = 0;
+      for (let k = 0; k < count * 40 && made < count; k++) {
+        const x = (R() * 2 - 1) * 0.85, z = (R() * 2 - 1) * 0.85;
+        if (!free(x, z, minD, rMin)) continue;
+        placed.push([x, z, minD]); made++;
+        cb(x, z, heightAt(t, x, z));
+      }
+    };
+    const W = (x, z) => [t.cx + x, t.cz + z];
+    const reserve = (x, z, r) => placed.push([x, z, r]);
+    switch (t.terrain) {
+      case 'wald': {
+        const [lx, lz] = t.spot2; reserve(lx, lz, 0.12);
+        { const [wx, wz] = W(lx, lz); MD.props.logs(props, wx, heightAt(t, lx, lz), wz, R() * 3); }
+        sample(Math.round(44 * density), 0.075, (x, z, y) => {
+          const [wx, wz] = W(x, z), s = 0.95 + R() * 0.5;
+          (R() < 0.66 ? inst.conifer : inst.leaf).push([mtx(wx, y - 0.005, wz, R() * 6.3, s), 0.82 + R() * 0.3]);
+        });
+        sample(3, 0.08, (x, z, y) => { const [wx, wz] = W(x, z); inst.bush.push([mtx(wx, y, wz, R() * 6.3, 0.9 + R() * 0.4), 0.9]); });
+        break;
+      }
+      case 'huegel': {
+        const [px, pz] = t.spot; reserve(px, pz, 0.16);
+        const [kx, kz] = t.spot2; if (Math.hypot(kx - px, kz - pz) > 0.25) { reserve(kx, kz, 0.1); const [wx, wz] = W(kx, kz); MD.props.kiln(props, wx, heightAt(t, kx, kz) - 0.005, wz); }
+        sample(3, 0.12, (x, z, y) => { const [wx, wz] = W(x, z); inst.bricks.push([mtx(wx, y, wz, R() * 6.3, 1.1 + R() * 0.3), 1]); });
+        sample(4, 0.08, (x, z, y) => { const [wx, wz] = W(x, z); inst.rock.push([mtx(wx, y, wz, R() * 6.3, 0.7 + R() * 0.6), 0.95]); });
+        sample(Math.round(6 * density), 0.08, (x, z, y) => { const [wx, wz] = W(x, z); inst.bush.push([mtx(wx, y, wz, R() * 6.3, 0.8 + R() * 0.5), 1]); });
+        break;
+      }
+      case 'weide': {
+        // Zaun im Bogen
+        const a0 = R() * Math.PI * 2, pts = [];
+        for (let i = 0; i <= 6; i++) { const a = a0 + i * 0.2, x = Math.cos(a) * 0.62, z = Math.sin(a) * 0.62; if (hexD(x, z) < 0.82 && Math.hypot(x - ROBBER_SPOT[0], z - ROBBER_SPOT[1]) > 0.2) { const [wx, wz] = W(x, z); pts.push([wx, wz, heightAt(t, x, z)]); placed.push([x, z, 0.05]); } else if (pts.length) break; }
+        if (pts.length > 1) MD.props.fence(props, pts, 0);
+        sample(Math.round(7 * density) + 1, 0.11, (x, z, y) => { const [wx, wz] = W(x, z); inst.sheep.push([mtx(wx, y, wz, R() * 6.3, 1.15 + R() * 0.25), 1]); });
+        sample(Math.round(4 * density), 0.1, (x, z, y) => { const [wx, wz] = W(x, z); inst.bush.push([mtx(wx, y, wz, R() * 6.3, 0.9 + R() * 0.5), 1]); });
+        sample(1, 0.15, (x, z, y) => { const [wx, wz] = W(x, z); inst.leaf.push([mtx(wx, y, wz, R() * 6.3, 1.1), 1]); });
+        break;
+      }
+      case 'feld': {
+        const [mx, mz] = t.spot; reserve(mx, mz, 0.16);
+        const [wx, wz] = W(mx, mz);
+        const hub = MD.props.windmill(props, wx, heightAt(t, mx, mz) - 0.004, wz, 0.3 + R() * 0.6);
+        windmills.push({ hub, rot: 0.3, phase: R() * 6 });
+        windmills[windmills.length - 1].rot = Math.atan2(hub.x - wx, hub.z - wz);
+        sample(5, 0.1, (x, z, y) => { const [ax, az] = W(x, z); inst.hay.push([mtx(ax, y, az, R() * 6.3, 1), 1]); });
+        if (R() < 0.6) { const [sx, sz] = t.spot2; if (free(sx, sz, 0.12)) { reserve(sx, sz, 0.1); const [ax, az] = W(sx, sz); MD.props.well(props, ax, heightAt(t, sx, sz), az); } }
+        break;
+      }
+      case 'gebirge': {
+        sample(Math.round(9 * density), 0.09, (x, z, y) => { const [wx, wz] = W(x, z); inst.rock.push([mtx(wx, y, wz, R() * 6.3, 0.9 + R() * 0.9), 0.85 + R() * 0.2]); });
+        sample(Math.round(10 * density), 0.07, (x, z, y) => { if (y > 0.2) return; const [wx, wz] = W(x, z); inst.conifer.push([mtx(wx, y - 0.005, wz, R() * 6.3, 0.65 + R() * 0.3), 0.75]); });
+        break;
+      }
+      case 'wueste': {
+        const [rx, rz] = [-0.18, -0.12]; reserve(rx, rz, 0.25);
+        const [wx, wz] = W(rx, rz); MD.props.ruin(props, wx, heightAt(t, rx, rz) - 0.01, wz, R() * 6.3, R);
+        sample(5, 0.08, (x, z, y) => { const [ax, az] = W(x, z); inst.rock.push([mtx(ax, y, az, R() * 6.3, 0.7 + R() * 0.7), 1.1]); }, 0.3);
+        sample(3, 0.1, (x, z, y) => { const [ax, az] = W(x, z); inst.bush.push([mtx(ax, y, az, R() * 6.3, 0.7 + R() * 0.3), -1]); }, 0.3);
+        break;
+      }
+    }
+    // Zahlenchip-Sockel
+    if (h.num) MD.props.plinth(props, t.cx, -0.004, t.cz);
+  });
+  // Strandfelsen und Dünengras
+  {
+    const R = rng(99);
+    let made = 0;
+    for (let k = 0; k < 4000 && made < 26; k++) {
+      const a = R() * Math.PI * 2, r = 3.6 + R() * 1.6, x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const sd = sdIsland(x, z);
+      if (sd < 0.04 || sd > 0.3) continue;
+      const nearHarbor = board.harbors.some((hb) => { const v = board.vertices[board.edges[hb.edge].v[0]]; return Math.hypot(v.x * SCALE - x, v.y * SCALE - z) < 0.6; });
+      if (nearHarbor) continue;
+      const y = -0.17 - 0.17 * smooth(0, 0.45, sd);
+      if (made % 2) inst.rock.push([mtx(x, y, z, R() * 6, 1 + R() * 1.4), 0.9]);
+      else inst.bush.push([mtx(x, y, z, R() * 6, 0.7 + R() * 0.4), 1.2]);
+      made++;
+    }
+  }
+
+  // ---- Häfen ----
+  const signs = [];
+  const RB = rng(4242);
+  board.harbors.forEach((hb, i) => {
+    const s = board.sea[hb.sea];
+    const [v1, v2] = board.edges[hb.edge].v.map((v) => board.vertices[v]);
+    const sx = s.x * SCALE, sz = s.y * SCALE, mx = (v1.x + v2.x) / 2 * SCALE, mz = (v1.y + v2.y) / 2 * SCALE;
+    const cx = sx * 0.7 + mx * 0.3, cz = sz * 0.7 + mz * 0.3;
+    const deckY = -0.2;
+    [v1, v2].forEach((v) => {
+      const vx = v.x * SCALE, vz = v.y * SCALE;
+      const dx = cx - vx, dz = cz - vz, len = Math.hypot(dx, dz);
+      const a = new THREE.Vector3(vx + dx / len * 0.05, -0.03, vz + dz / len * 0.05);
+      const b = new THREE.Vector3(cx - dx / len * 0.17, deckY + 0.005, cz - dz / len * 0.17);
+      pier(props, a, b);
+    });
+    MD.props.harborDeck(props, cx, deckY, cz);
+    const info = ctx.harborInfo(hb.type);
+    const mat = keep(new THREE.MeshLambertMaterial({ map: keep(harborTexture(hb.type, info.icon, info.name)) }));
+    const sg = keep(new THREE.CircleGeometry(0.2, 40).rotateX(-Math.PI / 2));
+    const sign = new THREE.Mesh(sg, mat); sign.position.set(cx, deckY + 0.017, cz); sign.receiveShadow = true;
+    group.add(sign); signs.push(sign);
+    // Boot daneben
+    const ox = -(cz - mz), oz = cx - mx, ol = Math.hypot(ox, oz) || 1;
+    const side = i % 2 ? 1 : -1;
+    inst.boat.push([mtx(cx + ox / ol * 0.33 * side, WATER_Y - 0.012, cz + oz / ol * 0.33 * side, Math.atan2(-(cz - mz), cx - mx) + (RB() - 0.5), 1.05), 1]);
+  });
+
+  // ---- Zahlenchips ----
+  const tokens = [];
+  const tokTex = {};
+  board.hexes.forEach((h, hi) => {
+    if (!h.num) return;
+    const t = infos[hi];
+    if (!tokTex[h.num]) tokTex[h.num] = keep(tokenTexture(h.num));
+    const mat = keep(new THREE.MeshLambertMaterial({ map: tokTex[h.num] }));
+    const g = keep(new THREE.CircleGeometry(0.25, 40).rotateX(-Math.PI / 2));
+    const m = new THREE.Mesh(g, mat); m.position.set(t.cx, 0.048, t.cz); m.receiveShadow = true;
+    m.userData.hex = h.id; m.userData.mat = mat;
+    group.add(m); tokens.push(m);
+  });
+
+  // ---- Instanzen erzeugen ----
+  const geos = ctx.geos;
+  const animated = {};
+  const makeInst = (name, geo, mat, list, shadow = true) => {
+    if (!list.length) return null;
+    const im = new THREE.InstancedMesh(geo, mat, list.length);
+    const c = new THREE.Color();
+    list.forEach(([m, k], i) => {
+      im.setMatrixAt(i, m);
+      if (k < 0) c.setRGB(0.62, 0.5, 0.32); else c.setRGB(k, k, k);
+      im.setColorAt(i, c);
+    });
+    im.castShadow = shadow; im.receiveShadow = true;
+    im.computeBoundingSphere();
+    group.add(im);
+    return im;
+  };
+  makeInst('conifer', geos.conifer, natureMat, inst.conifer);
+  makeInst('leaf', geos.leaf, natureMat, inst.leaf);
+  makeInst('bush', geos.bush, natureMat, inst.bush);
+  makeInst('sheep', geos.sheep, natureMat, inst.sheep);
+  makeInst('rock', geos.rock, natureMat, inst.rock);
+  makeInst('bricks', geos.bricks, atlasMat, inst.bricks);
+  makeInst('hay', geos.hay, atlasMat, inst.hay);
+  const boats = makeInst('boat', geos.boat, atlasMat, inst.boat, false);
+  if (boats) animated.boats = { mesh: boats, base: inst.boat.map(([m]) => m.clone()) };
+  if (windmills.length) {
+    const im = new THREE.InstancedMesh(geos.blades, atlasMat, windmills.length);
+    im.castShadow = false; group.add(im);
+    animated.windmills = { mesh: im, list: windmills };
+  }
+  // ---- Requisiten ----
+  {
+    const g = keep(props.build());
+    const mesh = new THREE.Mesh(g, atlasMat);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+
+  function pier(gb, a, b) {
+    const dir = b.clone().sub(a), len = dir.length();
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir.clone().normalize());
+    const mid = a.clone().add(b).multiplyScalar(0.5);
+    gb.add(new THREE.BoxGeometry(len, 0.014, 0.075), { m: new THREE.Matrix4().compose(mid, q, new THREE.Vector3(1, 1, 1)), reg: 'plank', col: 0x9a7048 });
+    const n = Math.max(2, Math.round(len / 0.15)), side = new THREE.Vector3(-dir.z, 0, dir.x).normalize().multiplyScalar(0.04);
+    for (let i = 0; i <= n; i++) {
+      const p = a.clone().lerp(b, i / n);
+      if (p.y > -0.08 && i < n) continue;
+      [1, -1].forEach((s) => { const top = p.y - 0.005, bot = -0.62; gb.add(new THREE.CylinderGeometry(0.009, 0.009, top - bot, 6), { m: MD.T(p.x + side.x * s, (top + bot) / 2, p.z + side.z * s), reg: 'plank', col: 0x5a3a1e }); });
+    }
+  }
+
+  // Feldmitten und Räuberplätze für die Steuerung
+  const hexCenters = infos.map((t) => new THREE.Vector3(t.cx, 0, t.cz));
+  const robberPos = infos.map((t) => new THREE.Vector3(t.cx + ROBBER_SPOT[0], heightAt(t, ROBBER_SPOT[0], ROBBER_SPOT[1]), t.cz + ROBBER_SPOT[1]));
+
+  return {
+    group, terrainMeshes, tokens, signs, water, animated, hexCenters, robberPos, infos,
+    dispose() {
+      group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); });
+      disposables.forEach((d) => d.dispose && d.dispose());
+    },
+  };
+}

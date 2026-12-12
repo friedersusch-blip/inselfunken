@@ -10,4 +10,12 @@ Ein Online-Siedlungsspiel für 2 bis 4 Spieler, jeder auf seinem eigenen Gerät.
 
 Die Browser verbinden sich direkt miteinander (WebRTC über PeerJS), ein eigener Server ist nicht nötig.
 
-`index.html` ist die fertige Datei. Der Quellcode liegt in `quellcode/` (`node build.js` baut daraus die HTML-Datei).
+Das Spielbrett ist dreidimensional (three.js): Kamera mit einem Finger drehen, mit zwei Fingern zoomen und verschieben. Oben rechts auf dem Brett gibt es „Ansicht“ (zurücksetzen), „Draufsicht“ und einen Schalter auf die 2D-Ansicht. Geräte ohne WebGL 2 bekommen automatisch die 2D-Ansicht.
+
+`index.html` ist die fertige Datei. Der Quellcode liegt in `quellcode/`:
+
+- `game.js` – Spielregeln (läuft beim Gastgeber)
+- `template.html` – Oberfläche, Lobby, Verbindung, 2D-Brett
+- `board3d.js` und `3d/` – 3D-Brett: Landschaft, Gebäude, Räuber, Würfel
+
+Bauen: `cd quellcode && npm install && npm run build` schreibt `../index.html`.

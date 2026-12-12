@@ -30,6 +30,17 @@
   /* Spiel */
   #game { display: flex; gap: 12px; padding: 10px; align-items: flex-start; }
   #boardWrap { flex: 1 1 58%; min-width: 0; position: sticky; top: 10px; }
+  #board3d { display: none; }
+  #boardWrap.b3mode { height: calc(100vh - 20px); border-radius: 18px; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,.5); background: #0b2436; transition: box-shadow .4s; }
+  #boardWrap.b3mode #board { display: none; }
+  #boardWrap.b3mode #board3d { display: block; position: absolute; inset: 0; }
+  #boardWrap.b3mode.myturn { box-shadow: 0 0 0 4px var(--pc), 0 0 40px var(--pc), 0 10px 40px rgba(0,0,0,.5); }
+  #viewBtns { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; z-index: 4; }
+  #viewBtns button { background: rgba(16,28,40,.62); color: #fff; padding: 6px 10px; font-size: 13px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,.3); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+  #boardWrap.b2mode #viewBtns { top: 10px; right: 10px; }
+  #diceSum { position: absolute; left: 50%; top: 50%; transform: translate(-50%, 64px) scale(.7); font-size: 34px; font-weight: 900; color: #fff; text-shadow: 0 3px 12px rgba(0,0,0,.75); pointer-events: none; opacity: 0; transition: opacity .25s, transform .35s cubic-bezier(.2,1.6,.4,1); z-index: 4; white-space: nowrap; }
+  #diceSum.show { opacity: 1; transform: translate(-50%, 64px) scale(1); }
+  #boardHint { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); background: rgba(16,28,40,.78); color: #fff; padding: 7px 14px; border-radius: 999px; font-size: 13.5px; pointer-events: none; z-index: 4; max-width: calc(100% - 24px); text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,.3); }
   #board { border-radius: 18px; box-shadow: 0 10px 40px rgba(0,0,0,.5); width: 100%; height: auto; max-height: calc(100vh - 20px); display: block; }
   #side { flex: 1 1 42%; max-width: 520px; display: flex; flex-direction: column; gap: 10px; }
   .card { background: var(--panel); border-radius: 12px; padding: 10px 12px; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
@@ -76,7 +87,7 @@
   @keyframes tbPulse { 50% { transform: scale(1.07); box-shadow: 0 6px 0 rgba(0,0,0,.25), 0 0 24px var(--pc, #e07a2e); } }
   @keyframes tbSpark { 0% { transform: translate(0,0) scale(.4); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(1); opacity: 0; } }
   .actions button.rollme { animation: tbPulse 1.2s ease-in-out infinite; box-shadow: 0 0 0 3px #fff, 0 0 18px var(--accent); }
-  #boardWrap.myturn #board { box-shadow: 0 0 0 4px var(--pc), 0 0 40px var(--pc), 0 10px 40px rgba(0,0,0,.5); transition: box-shadow .4s; }
+  #boardWrap.b2mode.myturn #board { box-shadow: 0 0 0 4px var(--pc), 0 0 40px var(--pc), 0 10px 40px rgba(0,0,0,.5); transition: box-shadow .4s; }
   #diceOverlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; gap: 22px; pointer-events: none; z-index: 25; }
   #diceOverlay .die { width: 78px; height: 78px; background: #fffdf6; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.45), inset 0 -5px 0 #e3d9c2; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 12px; }
   #diceOverlay .die.roll { animation: tumble .9s cubic-bezier(.2,.7,.3,1); }
@@ -101,7 +112,9 @@
   @keyframes pulse { 50% { opacity: .45; } }
   @media (max-width: 860px) {
     #game { flex-direction: column; padding: 6px; }
-    #boardWrap { position: static; width: 100%; }
+    #boardWrap { position: relative; width: 100%; }
+    #boardWrap.b3mode { position: sticky; top: 0; z-index: 5; height: 56vh; height: 56svh; min-height: 300px; border-radius: 0 0 16px 16px; margin: -6px -6px 0; width: calc(100% + 12px); }
+    #viewBtns button { padding: 6px 9px; }
     #side { max-width: none; width: 100%; }
   }
 </style>
@@ -130,7 +143,9 @@
 </div>
 
 <div id="game" class="hidden">
-  <div id="boardWrap"><svg id="board" viewBox="-312 -298 624 596"></svg></div>
+  <div id="boardWrap"><svg id="board" viewBox="-312 -298 624 596"></svg><div id="board3d"></div>
+    <div id="viewBtns"><button id="vbReset" title="Ansicht zurücksetzen">⟲ Ansicht</button><button id="vbTop" title="Von oben ansehen">⬇ Draufsicht</button><button id="vb2d" title="Zwischen 3D und 2D wechseln">2D</button></div>
+    <div id="diceSum"></div><div id="boardHint" class="hidden"></div></div>
   <div id="side">
     <div class="card" id="status"></div>
     <div class="card"><h3>Deine Rohstoffe</h3><div class="hand" id="hand"></div></div>
@@ -152,6 +167,7 @@
 
 <script>/*PEERJS*/</script>
 <script>/*GAME*/</script>
+<script>/*BOARD3D*/</script>
 <script>
 (() => {
 'use strict';
@@ -191,6 +207,7 @@ let discardSel = G.emptyHand();
 let bankGive = 'holz', bankGet = 'erz';
 let devRes1 = 'holz', devRes2 = 'holz';
 let lastDiceV = null, lastTurnSeen = null;
+let diceBusyUntil = 0;
 
 function toast(msg, ms = 2600) {
   const t = $('toast'); t.textContent = msg; t.classList.remove('hidden');
@@ -361,6 +378,7 @@ function currentTargetMode() {
 
 function render() {
   if (!state) return;
+  if (view3D && state.diceV !== lastDiceV && lastDiceV !== null && state.dice) diceBusyUntil = Date.now() + 2300;
   renderBoard(); renderStatus(); renderHand(); renderActions(); renderTrade(); renderDev(); renderPlayers(); renderLog(); renderModal();
   if (state.diceV !== lastDiceV) { if (lastDiceV !== null && state.dice) animateDice(state.dice); lastDiceV = state.diceV || null; if (lastDiceV === null) lastDiceV = 0; }
   if (state.current === mySeat && lastTurnSeen !== state.turnNo && state.phase === 'play') { lastTurnSeen = state.turnNo; if (!state.rolled && !state.pending) showTurnBanner(true); }
@@ -642,12 +660,76 @@ function buildStatic(b) {
   return h;
 }
 
+// ---------------- 3D-Ansicht ----------------
+const has3D = typeof Board3D !== 'undefined' && Board3D.supported();
+let view3D = has3D && store.get('if-view') !== '2d';
+let b3 = null;
+const harborInfo = (t) => ({ icon: t === 'any' ? '⚓' : RI[t].icon, name: t === 'any' ? 'beliebig' : RI[t].name });
+function applyViewMode() {
+  const w = $('boardWrap');
+  w.classList.toggle('b3mode', view3D); w.classList.toggle('b2mode', !view3D);
+  $('vb2d').textContent = view3D ? '2D' : '3D';
+  $('vb2d').classList.toggle('hidden', !has3D);
+  $('vbReset').classList.toggle('hidden', !view3D); $('vbTop').classList.toggle('hidden', !view3D);
+  if (!view3D && b3) { try { b3.dispose(); } catch (e) {} b3 = null; }
+}
+function ensure3D() {
+  if (!view3D) return false;
+  if (b3) return true;
+  try {
+    b3 = Board3D.create($('board3d'), {
+      harborInfo,
+      onPick: pick3D,
+      onLost: () => { toast('Die 3D-Grafik wurde vom Gerät beendet. Du siehst jetzt die 2D-Ansicht (oben rechts kannst du zurückschalten).', 5000); const old = b3; b3 = null; view3D = false; try { old.dispose(); } catch (e) {} applyViewMode(); render(); },
+    });
+    if (!store.get('if-hint3d')) { store.set('if-hint3d', '1'); boardHintIntro = Date.now(); }
+    return true;
+  } catch (e) {
+    console.warn(e); view3D = false; b3 = null; applyViewMode();
+    toast('3D geht auf diesem Gerät nicht, du siehst die 2D-Ansicht.', 4000);
+    return false;
+  }
+}
+function pick3D(kind, id) {
+  if (!state) return;
+  const mode = currentTargetMode();
+  if (kind === 'edge') send({ type: 'build_road', edge: id });
+  else if (kind === 'vertex') send({ type: mode === 'turm' ? 'build_turm' : 'build_huette', vertex: id });
+  else if (kind === 'hex') send({ type: 'move_ghost', hex: id });
+  if (state.phase === 'play' && !state.pending && buildMode) { buildMode = null; render(); }
+}
+let boardHintIntro = 0;
+function updateBoardHint(mode) {
+  const el = $('boardHint');
+  const txt = { huette: 'Tippe auf einen leuchtenden Platz für deine Hütte.', pfad: 'Tippe auf eine leuchtende Kante für deinen Pfad.', turm: 'Tippe auf eine deiner Hütten mit Ring, um sie zum Turm auszubauen.', ghost: 'Tippe auf ein leuchtendes Feld, um den Räuber dorthin zu stellen.' }[mode];
+  const intro = view3D && Date.now() - boardHintIntro < 9000;
+  const show = view3D && (txt || intro);
+  el.classList.toggle('hidden', !show);
+  if (show) el.textContent = txt || 'Mit einem Finger drehen, mit zwei Fingern zoomen und verschieben.';
+  if (intro && !txt) { clearTimeout(updateBoardHint.h); updateBoardHint.h = setTimeout(() => updateBoardHint(currentTargetMode()), 9100 - (Date.now() - boardHintIntro)); }
+}
+$('vbReset').onclick = () => { if (b3) b3.resetView(); };
+$('vbTop').onclick = () => { if (b3) b3.topView(); };
+$('vb2d').onclick = () => { view3D = !view3D; store.set('if-view', view3D ? '3d' : '2d'); applyViewMode(); if (state) render(); };
+applyViewMode();
+
 function renderBoard() {
   const myTurn = state.phase === 'play' && state.current === mySeat;
   $('boardWrap').classList.toggle('myturn', myTurn); $('boardWrap').style.setProperty('--pc', state.players[mySeat].color);
   if (!myTurn || state.rolled) hideTurnBanner();
   const b = state.board;
   const mode = currentTargetMode();
+  updateBoardHint(mode);
+  if (view3D && ensure3D()) {
+    const t = {};
+    if (mode === 'pfad') t.edges = G.validPfad(state, mySeat);
+    else if (mode === 'huette') t.vertices = G.validHuette(state, mySeat);
+    else if (mode === 'turm') { t.vertices = G.validTurm(state, mySeat); t.turm = true; }
+    else if (mode === 'ghost') t.hexes = b.hexes.map((h) => h.id).filter((id) => id !== state.ghost);
+    const sum = state.dice ? state.dice[0] + state.dice[1] : 0;
+    b3.update(state, { targets: t, rolledNum: state.rolled && sum && sum !== 7 ? sum : null });
+    return;
+  }
   const key = b.hexes.map((h) => h.terrain + h.num).join() + b.harbors.map((x) => x.edge + x.type).join();
   if (key !== staticKey) { staticKey = key; staticHTML = buildStatic(b); }
   let h = staticHTML;
@@ -699,6 +781,17 @@ function renderStatus() {
 const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 function dieHTML(n) { return [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => `<div class="p ${PIPS[n].includes(i) ? 'on' : ''}"></div>`).join(''); }
 function animateDice(d) {
+  if (view3D && b3) {
+    const sum = d[0] + d[1], el = $('diceSum');
+    el.classList.remove('show');
+    diceBusyUntil = Date.now() + 2300;
+    b3.rollDice(d, () => {
+      el.textContent = sum === 7 ? '7 – der Räuber kommt!' : String(sum);
+      el.classList.add('show');
+      clearTimeout(animateDice.h); animateDice.h = setTimeout(() => el.classList.remove('show'), 2000);
+    });
+    return;
+  }
   const o = $('diceOverlay');
   o.classList.remove('hidden', 'fade');
   o.innerHTML = `<div class="die roll" id="d1">${dieHTML(1)}</div><div class="die roll" id="d2" style="animation-delay:.08s">${dieHTML(1)}</div><div class="sum" id="dsum"></div>`;
@@ -744,7 +837,7 @@ function renderHand() {
   const now = Date.now();
   if (prevHand && prevHandSeat === mySeat) {
     const newDice = state.diceV && state.diceV !== lastDiceV;
-    G.RES.forEach((r) => { if (h[r] > prevHand[r]) gainFx[r] = { n: h[r] - prevHand[r], start: now + (newDice ? 1100 : 0) }; });
+    G.RES.forEach((r) => { if (h[r] > prevHand[r]) gainFx[r] = { n: h[r] - prevHand[r], start: now + (newDice ? (view3D && b3 ? 1700 : 1100) : 0) }; });
   }
   prevHand = { ...h }; prevHandSeat = mySeat;
   const fx = {};
@@ -876,6 +969,13 @@ function renderLog() {
 function renderModal() {
   const s = state, root = $('modalRoot');
   let h = '';
+  // Während die 3D-Würfel noch rollen, Räuber-Fenster kurz zurückhalten, damit man das Ergebnis sieht
+  const wait = diceBusyUntil - Date.now();
+  if (wait > 0 && s.pending && (s.pending.type === 'discard' || s.pending.type === 'steal')) {
+    root.innerHTML = '';
+    clearTimeout(renderModal.h); renderModal.h = setTimeout(() => { if (state) renderModal(); }, wait + 50);
+    return;
+  }
   if (s.pending && s.pending.type === 'discard' && s.pending.need[mySeat]) {
     const n = s.pending.need[mySeat], sel = G.handSize(discardSel);
     h = `<div class="overlay"><div class="modal"><h2>🦹 Der Räuber kommt!</h2><p>Du hast zu viele Karten. Wirf <b>${n}</b> ab (gewählt: ${sel}).</p>${counterRow(discardSel, 'disc')}<div class="row"><button data-discard="1" ${sel === n ? '' : 'disabled'}>Abwerfen</button></div></div></div>`;
@@ -899,7 +999,7 @@ $('btnCopy').onclick = () => {
   const text = location.protocol.startsWith('http') ? url : code;
   navigator.clipboard.writeText(text).then(() => toast(location.protocol.startsWith('http') ? 'Link kopiert!' : 'Code kopiert!'), () => toast(text));
 };
-window.__if = { get state() { return state; }, get seat() { return mySeat; }, send };
+window.__if = { get state() { return state; }, get seat() { return mySeat; }, send, get b3() { return b3; }, get view3D() { return view3D; } };
 })();
 </script>
 </body>
