@@ -573,17 +573,17 @@ const Game = (() => {
       }
       case 'buy_dev': {
         if (!s.rolled) return 'Erst würfeln.';
-        if (!s.devDeck.length) return 'Keine Funkenkarten mehr.';
+        if (!s.devDeck.length) return 'Keine Ereigniskarten mehr.';
         if (!canPay(me.hand, COST.karte)) return 'Dafür fehlen dir Rohstoffe.';
         pay(me.hand, COST.karte);
         me.dev.push({ type: s.devDeck.pop(), turn: s.turnNo });
-        log(s, `${me.name} kauft eine Funkenkarte.`);
+        log(s, `${me.name} kauft eine Ereigniskarte.`);
         checkWin(s); return null;
       }
       case 'play_dev': {
         const t = a.card;
         if (!DEV[t] || t === 'ruhm') return 'Diese Karte kann man nicht ausspielen.';
-        if (me.playedDevThisTurn) return 'Nur eine Funkenkarte pro Zug.';
+        if (me.playedDevThisTurn) return 'Nur eine Ereigniskarte pro Zug.';
         const i = me.dev.findIndex((d) => d.type === t && d.turn < s.turnNo);
         if (i < 0) return 'Diese Karte hast du nicht (frisch gekaufte erst nächste Runde).';
         if (t !== 'jaeger' && !s.rolled) return 'Erst würfeln.';
@@ -1254,7 +1254,7 @@ function renderActions() {
   h += btn('pfad', 'Pfad', G.COST.pfad, can(G.COST.pfad) && G.validPfad(s, mySeat).length > 0);
   h += btn('huette', 'Hütte', G.COST.huette, can(G.COST.huette) && G.validHuette(s, mySeat).length > 0);
   h += btn('turm', 'Turm', G.COST.turm, can(G.COST.turm) && G.validTurm(s, mySeat).length > 0);
-  h += btn('karte', 'Funkenkarte', G.COST.karte, can(G.COST.karte) && s.devDeck.length > 0);
+  h += btn('karte', 'Ereigniskarte', G.COST.karte, can(G.COST.karte) && s.devDeck.length > 0);
   h += btn('end', 'Zug beenden ➡️', null, mine && s.rolled);
   if (buildMode) h += `<div class="hint" style="width:100%">Klicke auf einen leuchtenden Platz auf dem Brett. <a href="#" data-act="cancelbuild">Abbrechen</a></div>`;
   $('actions').innerHTML = h;
@@ -1340,7 +1340,7 @@ document.addEventListener('change', (ev) => {
 
 function renderDev() {
   const s = state, me = s.players[mySeat];
-  let h = `<h3>Funkenkarten (${s.devDeck.length} im Stapel)</h3>`;
+  let h = `<h3>Ereigniskarten (${s.devDeck.length} im Stapel)</h3>`;
   if (!me.dev.length) h += '<div class="hint">Noch keine. Kaufe welche für Überraschungen und Ruhmpunkte.</div>';
   const mineTurn = s.current === mySeat && s.phase === 'play' && !s.pending;
   me.dev.forEach((d) => {
@@ -1381,7 +1381,7 @@ function renderModal() {
   root.innerHTML = h;
   const again = $('btnAgain'); if (again) again.onclick = () => hostStart();
 }
-$('costs').innerHTML = `Pfad: ${costStr(G.COST.pfad)}<br>Hütte: ${costStr(G.COST.huette)}<br>Turm (aus Hütte): ${costStr(G.COST.turm)}<br>Funkenkarte: ${costStr(G.COST.karte)}`;
+$('costs').innerHTML = `Pfad: ${costStr(G.COST.pfad)}<br>Hütte: ${costStr(G.COST.huette)}<br>Turm (aus Hütte): ${costStr(G.COST.turm)}<br>Ereigniskarte: ${costStr(G.COST.karte)}`;
 
 // ---------------- Lobby-Buttons ----------------
 $('btnHost').onclick = () => startHost(false);

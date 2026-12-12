@@ -412,17 +412,17 @@ const Game = (() => {
       }
       case 'buy_dev': {
         if (!s.rolled) return 'Erst würfeln.';
-        if (!s.devDeck.length) return 'Keine Funkenkarten mehr.';
+        if (!s.devDeck.length) return 'Keine Ereigniskarten mehr.';
         if (!canPay(me.hand, COST.karte)) return 'Dafür fehlen dir Rohstoffe.';
         pay(me.hand, COST.karte);
         me.dev.push({ type: s.devDeck.pop(), turn: s.turnNo });
-        log(s, `${me.name} kauft eine Funkenkarte.`);
+        log(s, `${me.name} kauft eine Ereigniskarte.`);
         checkWin(s); return null;
       }
       case 'play_dev': {
         const t = a.card;
         if (!DEV[t] || t === 'ruhm') return 'Diese Karte kann man nicht ausspielen.';
-        if (me.playedDevThisTurn) return 'Nur eine Funkenkarte pro Zug.';
+        if (me.playedDevThisTurn) return 'Nur eine Ereigniskarte pro Zug.';
         const i = me.dev.findIndex((d) => d.type === t && d.turn < s.turnNo);
         if (i < 0) return 'Diese Karte hast du nicht (frisch gekaufte erst nächste Runde).';
         if (t !== 'jaeger' && !s.rolled) return 'Erst würfeln.';
