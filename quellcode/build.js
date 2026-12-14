@@ -1,7 +1,24 @@
-const fs=require('fs');
-let t=fs.readFileSync('src/template.html','utf8');
-const pj=fs.readFileSync('node_modules/peerjs/dist/peerjs.min.js','utf8').replace(/\/\/# sourceMappingURL=.*$/m,'').replace(/<\/script/gi,'<\\/script');
-const g=fs.readFileSync('src/game.js','utf8');
-t=t.replace('/*PEERJS*/',()=>pj).replace('/*GAME*/',()=>g);
-fs.writeFileSync('dist/inselfunken.html',t);
-console.log('ok',t.length);
+// Baut aus dem Quellcode die fertige Datei ../index.html
+// Vorher einmal: npm install
+const fs = require('fs');
+const path = require('path');
+const esbuild = require('esbuild');
+const here = __dirname;
+const read = (p) => fs.readFileSync(path.join(here, p), 'utf8');
+const safe = (js) => js.replace(/<\/script/gi, '<\\/script');
+
+const peer = safe(read('node_modules/peerjs/dist/peerjs.min.js').replace(/\/\/# sourceMappingURL=.*$/m, ''));
+const game = read('game.js');
+const board3d = safe(esbuild.buildSync({
+  entryPoints: [path.join(here, 'board3d.js')],
+  bundle: true, minify: process.env.MINIFY !== '0', format: 'iife', globalName: 'Board3D',
+  target: ['es2020', 'safari15'], write: false, legalComments: 'eof',
+}).outputFiles[0].text);
+
+let html = read('template.html')
+  .replace('/*PEERJS*/', () => peer)
+  .replace('/*GAME*/', () => game)
+  .replace('/*BOARD3D*/', () => board3d);
+const out = process.argv[2] || path.join(here, '..', 'index.html');
+fs.writeFileSync(out, html);
+console.log('ok', out, Math.round(html.length / 1024) + ' KB (3D-Teil ' + Math.round(board3d.length / 1024) + ' KB)');
