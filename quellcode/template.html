@@ -164,7 +164,7 @@
     <div class="card"><h3>Chronik</h3><div id="log"></div></div>
     <div class="card costs"><h3>Baukosten & Regeln</h3>
       <div id="costs"></div>
-      <div class="hint" style="margin-top:6px">Hütte = 1 Punkt, Turm = 2 Punkte. Jeder darf höchstens 5 Hütten gleichzeitig haben; wird eine zum Turm, ist wieder Platz frei. Ein Zug dauert höchstens 90 Sekunden, dann endet er automatisch (fehlendes Würfeln, Abwerfen oder Räuber-Versetzen wird dabei zufällig erledigt). Wer fertig ist, kann jederzeit vorher „Zug beenden“ tippen. Längster Pfad (ab 5) und größte Rittermacht (ab 3) je 2 Punkte. Hütten brauchen Abstand von einem Feld zu jeder anderen Hütte. Bei einer 7 kommt der Räuber: Wer mehr als 7 Karten hat, wirft die Hälfte ab, dann wird der Räuber versetzt. Wird danach die Zahl seines Feldes gewürfelt, bekommen die Besitzer nichts, sondern der Spieler, der den Räuber gesetzt hat, bekommt den ganzen Ertrag: 1 Rohstoff je Hütte, 2 je Turm an diesem Feld. Steht nichts daran, bringt das Feld nichts. Tauschen mit der Bank: 4 gleiche gegen 1. Mit einer Hütte oder einem Turm an einem Hafen: 3:1 (❓-Hafen) oder 2:1 für den abgebildeten Rohstoff.</div>
+      <div class="hint" style="margin-top:6px">Hütte = 1 Punkt, Turm = 2 Punkte. Jeder darf höchstens 5 Hütten gleichzeitig haben; wird eine zum Turm, ist wieder Platz frei. Ein Zug dauert höchstens 90 Sekunden, dann endet er automatisch (fehlendes Würfeln, Abwerfen oder Räuber-Versetzen wird dabei zufällig erledigt). Wer fertig ist, kann jederzeit vorher „Zug beenden“ tippen. Längster Pfad (ab 5) und größte Rittermacht (ab 3) je 2 Punkte. Hütten brauchen Abstand von einem Feld zu jeder anderen Hütte. Bei einer 7 kommt der Räuber: Wer mehr als 7 Karten hat, wirft die Hälfte ab (dafür gibt es 20 Sekunden extra, danach wird zufällig abgeworfen), dann wird der Räuber versetzt. Wird danach die Zahl seines Feldes gewürfelt, bekommen die Besitzer nichts, sondern der Spieler, der den Räuber gesetzt hat, bekommt den ganzen Ertrag: 1 Rohstoff je Hütte, 2 je Turm an diesem Feld. Steht nichts daran, bringt das Feld nichts. Tauschen mit der Bank: 4 gleiche gegen 1. Mit einer Hütte oder einem Turm an einem Hafen: 3:1 (❓-Hafen) oder 2:1 für den abgebildeten Rohstoff.</div>
     </div>
   </div>
 </div>
@@ -313,21 +313,30 @@ function hostAct(seat, a, conn) {
 }
 // ---------------- Zug-Timer (nur der Gastgeber zählt) ----------------
 const TURN_MS = (Number(params.get('zugzeit')) || G.TURN_SECONDS) * 1000; // ?zugzeit=… nur zum Testen
-let timerTurn = null;
+const DISCARD_MS = 20000; // Zeitfenster zum Abwerfen nach einer 7 (zählt nicht zum Zug)
+let timerTurn = null, timerPend = null, savedLeft = null;
+// Wird bei jeder Änderung und alle 0,5 s aufgerufen. Fristen ändern sich nur beim Wechsel von Zug oder Pflichtschritt.
 function syncTimer() {
   if (!isHost || !state) return;
-  if (state.phase !== 'play') { state.deadline = null; timerTurn = null; return; }
+  if (state.phase !== 'play') { state.deadline = null; timerTurn = null; timerPend = null; savedLeft = null; return; }
   const now = Date.now();
-  if (state.turnNo !== timerTurn || !state.deadline) { timerTurn = state.turnNo; state.deadline = now + TURN_MS; }
-  // Bei Räuber, Abwerfen und Klauen bleiben mindestens 15 Sekunden
-  if (state.pending && state.pending.type !== 'freeRoads' && state.deadline - now < 15000) state.deadline = now + 15000;
+  if (state.turnNo !== timerTurn || !state.deadline) { timerTurn = state.turnNo; timerPend = null; savedLeft = null; state.deadline = now + TURN_MS; }
+  const pk = state.pending && state.pending.type !== 'freeRoads' ? state.pending.type : null;
+  if (pk === timerPend) return;
+  // Abwerfen vorbei: der Spieler am Zug bekommt seine Restzeit zurück
+  if (timerPend === 'discard' && savedLeft !== null) { state.deadline = now + savedLeft; savedLeft = null; }
+  if (pk === 'discard') { savedLeft = Math.max(0, state.deadline - now); state.deadline = now + DISCARD_MS; }
+  else if (pk && state.deadline - now < 15000) state.deadline = now + 15000; // Räuber versetzen / klauen: mindestens 15 s
+  timerPend = pk;
 }
 setInterval(() => {
   if (!isHost || !state || state.phase !== 'play') return;
   const before = state.deadline;
   syncTimer();
-  if (Date.now() >= state.deadline) { G.timeoutTurn(state); broadcast(); }
-  else if (state.deadline !== before) broadcast();
+  if (Date.now() >= state.deadline) {
+    if (state.pending && state.pending.type === 'discard') G.timeoutDiscard(state); else G.timeoutTurn(state);
+    broadcast();
+  } else if (state.deadline !== before) broadcast();
 }, 500);
 function broadcast() {
   syncTimer();
@@ -891,12 +900,14 @@ function tickTimer() {
   if (ms === null) { el.classList.add('hidden'); return; }
   const sec = Math.ceil(ms / 1000), mine = state.current === mySeat, cur = state.players[state.current];
   const clock = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
-  const html = `<span class="dot" style="background:${cur.color}"></span>${mine ? 'Du' : esc(cur.name)} · ⏱ ${clock}`;
+  const label = state.pending && state.pending.type === 'discard' ? '🦹 Abwerfen' : mine ? 'Du' : esc(cur.name);
+  const html = `<span class="dot" style="background:${cur.color}"></span>${label} · ⏱ ${clock}`;
   if (html !== timerHTML) { el.innerHTML = html; timerHTML = html; }
   el.classList.remove('hidden');
   el.classList.toggle('low', sec <= 30 && sec > 10); el.classList.toggle('crit', sec <= 10);
   const tb = $('tbTimer'); if (tb) tb.textContent = `⏱ Noch ${clock}`;
-  if (mine && sec <= 10 && sec > 0 && warnedTurn !== state.turnNo) {
+  const dt = $('discTimer'); if (dt) dt.textContent = state.pending && state.pending.type === 'discard' ? `⏱ Noch ${clock}, danach wird zufällig abgeworfen.` : '';
+  if (mine && sec <= 10 && sec > 0 && warnedTurn !== state.turnNo && !(state.pending && state.pending.type === 'discard')) {
     warnedTurn = state.turnNo;
     toast('⏱ Noch 10 Sekunden, dann endet dein Zug automatisch.');
     if (navigator.vibrate) { try { navigator.vibrate(200); } catch (e) {} }
@@ -1066,7 +1077,7 @@ function renderModal() {
   }
   if (s.pending && s.pending.type === 'discard' && s.pending.need[mySeat]) {
     const n = s.pending.need[mySeat], sel = G.handSize(discardSel);
-    h = `<div class="overlay"><div class="modal"><h2>🦹 Der Räuber kommt!</h2><p>Du hast zu viele Karten. Wirf <b>${n}</b> ab (gewählt: ${sel}).</p>${counterRow(discardSel, 'disc')}<div class="row"><button data-discard="1" ${sel === n ? '' : 'disabled'}>Abwerfen</button></div></div></div>`;
+    h = `<div class="overlay"><div class="modal"><h2>🦹 Der Räuber kommt!</h2><p>Du hast zu viele Karten. Wirf <b>${n}</b> ab (gewählt: ${sel}).</p>${counterRow(discardSel, 'disc')}<div class="row"><button data-discard="1" ${sel === n ? '' : 'disabled'}>Abwerfen</button></div><div class="hint" id="discTimer"></div></div></div>`;
   } else if (s.pending && s.pending.type === 'steal' && s.current === mySeat) {
     h = `<div class="overlay"><div class="modal"><h2>Wen beklaust du?</h2><div class="row">${s.pending.candidates.map((c) => `<button data-steal="${c}" style="background:${s.players[c].color}">${esc(s.players[c].name)} (${G.handSize(s.players[c].hand)} Karten)</button>`).join('')}</div></div></div>`;
   } else if (s.phase === 'ended') {
