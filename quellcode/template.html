@@ -40,6 +40,13 @@
   #boardWrap.b2mode #viewBtns { top: 10px; right: 10px; }
   #diceSum { position: absolute; left: 50%; top: 50%; transform: translate(-50%, 64px) scale(.7); font-size: min(34px, 7vw); font-weight: 900; color: #fff; text-shadow: 0 3px 12px rgba(0,0,0,.75); pointer-events: none; opacity: 0; transition: opacity .25s, transform .35s cubic-bezier(.2,1.6,.4,1); z-index: 4; white-space: nowrap; }
   #diceSum.show { opacity: 1; transform: translate(-50%, 64px) scale(1); }
+  #turnTimer { position: absolute; top: 8px; left: 8px; z-index: 4; display: flex; align-items: center; gap: 6px; background: rgba(16,28,40,.72); color: #fff; padding: 6px 12px; border-radius: 999px; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; box-shadow: 0 2px 8px rgba(0,0,0,.3); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); pointer-events: none; transition: background .3s; }
+  #turnTimer .dot { margin: 0; }
+  #turnTimer.low { background: rgba(190,112,20,.9); }
+  #turnTimer.crit { background: rgba(200,45,35,.95); animation: ttPulse .8s ease-in-out infinite; }
+  @keyframes ttPulse { 50% { transform: scale(1.08); } }
+  #boardWrap.b2mode #turnTimer { top: 10px; left: 10px; }
+  #turnBanner .tbt { margin-top: 8px; color: #6b5b3e; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
   #boardHint { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); background: rgba(16,28,40,.78); color: #fff; padding: 7px 14px; border-radius: 999px; font-size: 13.5px; pointer-events: none; z-index: 4; max-width: calc(100% - 24px); text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,.3); }
   #board { border-radius: 18px; box-shadow: 0 10px 40px rgba(0,0,0,.5); width: 100%; height: auto; max-height: calc(100vh - 20px); display: block; }
   #side { flex: 1 1 42%; max-width: 520px; display: flex; flex-direction: column; gap: 10px; }
@@ -146,7 +153,7 @@
 <div id="game" class="hidden">
   <div id="boardWrap"><svg id="board" viewBox="-312 -298 624 596"></svg><div id="board3d"></div>
     <div id="viewBtns"><button id="vbReset" title="Ansicht zurücksetzen">⟲<span> Ansicht</span></button><button id="vbTop" title="Von oben ansehen">⬇<span> Draufsicht</span></button><button id="vb2d" title="Zwischen 3D und 2D wechseln">2D</button></div>
-    <div id="diceSum"></div><div id="boardHint" class="hidden"></div></div>
+    <div id="diceSum"></div><div id="boardHint" class="hidden"></div><div id="turnTimer" class="hidden"></div></div>
   <div id="side">
     <div class="card" id="status"></div>
     <div class="card"><h3>Deine Rohstoffe</h3><div class="hand" id="hand"></div></div>
@@ -157,7 +164,7 @@
     <div class="card"><h3>Chronik</h3><div id="log"></div></div>
     <div class="card costs"><h3>Baukosten & Regeln</h3>
       <div id="costs"></div>
-      <div class="hint" style="margin-top:6px">Hütte = 1 Punkt, Turm = 2 Punkte. Jeder darf höchstens 4 Hütten gleichzeitig haben; wird eine zum Turm, ist wieder Platz frei. längster Pfad (ab 5) und größte Rittermacht (ab 3) je 2 Punkte. Hütten brauchen Abstand von einem Feld zu jeder anderen Hütte. Bei einer 7 kommt der Räuber: Wer mehr als 7 Karten hat, wirft die Hälfte ab, dann wird der Räuber versetzt und blockiert sein Feld. Tauschen mit der Bank: 4 gleiche gegen 1. Mit einer Hütte oder einem Turm an einem Hafen: 3:1 (❓-Hafen) oder 2:1 für den abgebildeten Rohstoff.</div>
+      <div class="hint" style="margin-top:6px">Hütte = 1 Punkt, Turm = 2 Punkte. Jeder darf höchstens 5 Hütten gleichzeitig haben; wird eine zum Turm, ist wieder Platz frei. Ein Zug dauert höchstens 90 Sekunden, dann endet er automatisch (fehlendes Würfeln, Abwerfen oder Räuber-Versetzen wird dabei zufällig erledigt). Wer fertig ist, kann jederzeit vorher „Zug beenden“ tippen. längster Pfad (ab 5) und größte Rittermacht (ab 3) je 2 Punkte. Hütten brauchen Abstand von einem Feld zu jeder anderen Hütte. Bei einer 7 kommt der Räuber: Wer mehr als 7 Karten hat, wirft die Hälfte ab, dann wird der Räuber versetzt und blockiert sein Feld. Tauschen mit der Bank: 4 gleiche gegen 1. Mit einer Hütte oder einem Turm an einem Hafen: 3:1 (❓-Hafen) oder 2:1 für den abgebildeten Rohstoff.</div>
     </div>
   </div>
 </div>
@@ -293,9 +300,28 @@ function hostAct(seat, a, conn) {
   if (err) { if (conn) conn.send({ t: 'err', msg: err }); else toast(err); return; }
   broadcast();
 }
+// ---------------- Zug-Timer (nur der Gastgeber zählt) ----------------
+const TURN_MS = (Number(params.get('zugzeit')) || G.TURN_SECONDS) * 1000; // ?zugzeit=… nur zum Testen
+let timerTurn = null;
+function syncTimer() {
+  if (!isHost || !state) return;
+  if (state.phase !== 'play') { state.deadline = null; timerTurn = null; return; }
+  const now = Date.now();
+  if (state.turnNo !== timerTurn || !state.deadline) { timerTurn = state.turnNo; state.deadline = now + TURN_MS; }
+  // Bei Räuber, Abwerfen und Klauen bleiben mindestens 15 Sekunden
+  if (state.pending && state.pending.type !== 'freeRoads' && state.deadline - now < 15000) state.deadline = now + 15000;
+}
+setInterval(() => {
+  if (!isHost || !state || state.phase !== 'play') return;
+  const before = state.deadline;
+  syncTimer();
+  if (Date.now() >= state.deadline) { G.timeoutTurn(state); broadcast(); }
+  else if (state.deadline !== before) broadcast();
+}, 500);
 function broadcast() {
+  syncTimer();
   const online = lobby.map((p, i) => i === mySeat || !!(p.conn && p.conn.open));
-  const msg = state ? { t: 'state', s: state, online } : { t: 'lobby', players: lobby.map((p) => p.name), online };
+  const msg = state ? { t: 'state', s: state, online, now: Date.now() } : { t: 'lobby', players: lobby.map((p) => p.name), online };
   lobby.forEach((p) => { if (p.conn && p.conn.open) { try { p.conn.send(msg); } catch (e) {} } });
   saveHost();
   receive(msg);
@@ -363,8 +389,10 @@ function send(a) {
 
 // ---------------- Empfang & Ansicht ----------------
 let online = [];
+let clockOffset = 0;
 function receive(m) {
   online = m.online || online;
+  if (m.now) clockOffset = m.now - Date.now();
   if (m.t === 'lobby') { renderLobby(m.players); return; }
   if (m.t === 'state') {
     const prevTurn = state && state.current, prevPhase = state && state.phase;
@@ -403,7 +431,7 @@ function currentTargetMode() {
 function render() {
   if (!state) return;
   if (view3D && state.diceV !== lastDiceV && lastDiceV !== null && state.dice) diceBusyUntil = Date.now() + 2300;
-  renderBoard(); renderStatus(); renderHand(); renderActions(); renderTrade(); renderDev(); renderPlayers(); renderLog(); renderModal();
+  renderBoard(); renderStatus(); renderHand(); renderActions(); renderTrade(); renderDev(); renderPlayers(); renderLog(); renderModal(); tickTimer();
   if (state.diceV !== lastDiceV) { if (lastDiceV !== null && state.dice) animateDice(state.dice); lastDiceV = state.diceV || null; if (lastDiceV === null) lastDiceV = 0; }
   if (state.current === mySeat && lastTurnSeen !== state.turnNo && state.phase === 'play') { lastTurnSeen = state.turnNo; if (!state.rolled && !state.pending) showTurnBanner(true); }
   else if (state.phase === 'play' && state.current === mySeat && !state.rolled && !state.pending && !$('turnBanner') && tbDismissedV !== state.version) showTurnBanner(false);
@@ -841,6 +869,29 @@ function chime() {
     [523.25, 659.25, 783.99].forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0, now + i * .12); g.gain.linearRampToValueAtTime(.18, now + i * .12 + .02); g.gain.exponentialRampToValueAtTime(.001, now + i * .12 + .5); o.connect(g).connect(ac.destination); o.start(now + i * .12); o.stop(now + i * .12 + .55); });
   } catch (e) {}
 }
+// ---------------- Zug-Timer-Anzeige ----------------
+let warnedTurn = null, timerHTML = '';
+function timeLeft() {
+  if (!state || state.phase !== 'play' || !state.deadline) return null;
+  return Math.max(0, state.deadline - (Date.now() + clockOffset));
+}
+function tickTimer() {
+  const el = $('turnTimer'), ms = timeLeft();
+  if (ms === null) { el.classList.add('hidden'); return; }
+  const sec = Math.ceil(ms / 1000), mine = state.current === mySeat, cur = state.players[state.current];
+  const clock = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  const html = `<span class="dot" style="background:${cur.color}"></span>${mine ? 'Du' : esc(cur.name)} · ⏱ ${clock}`;
+  if (html !== timerHTML) { el.innerHTML = html; timerHTML = html; }
+  el.classList.remove('hidden');
+  el.classList.toggle('low', sec <= 30 && sec > 10); el.classList.toggle('crit', sec <= 10);
+  const tb = $('tbTimer'); if (tb) tb.textContent = `⏱ Noch ${clock}`;
+  if (mine && sec <= 10 && sec > 0 && warnedTurn !== state.turnNo) {
+    warnedTurn = state.turnNo;
+    toast('⏱ Noch 10 Sekunden, dann endet dein Zug automatisch.');
+    if (navigator.vibrate) { try { navigator.vibrate(200); } catch (e) {} }
+  }
+}
+setInterval(tickTimer, 250);
 let tbDismissedV = null;
 function hideTurnBanner() { const b = $('turnBanner'); if (b) b.remove(); }
 function showTurnBanner(fresh) {
@@ -849,8 +900,8 @@ function showTurnBanner(fresh) {
   const d = document.createElement('div'); d.id = 'turnBanner'; d.style.setProperty('--pc', col);
   let sparks = '';
   for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2, r = 150 + Math.random() * 60; sparks += `<span class="spark" style="left:50%;top:50%;--dx:${Math.cos(a) * r}px;--dy:${Math.sin(a) * r}px;animation-delay:${(i % 4) * .18}s"></span>`; }
-  d.innerHTML = `<div class="box">${sparks}<div class="dicebig">🎲</div><div class="big">Du bist dran!</div><div class="sub">Würfle, um Rohstoffe zu bekommen.</div><button id="tbRoll">🎲 Jetzt würfeln</button><span class="later">Tippe daneben, um vorher einen Ritter zu spielen. Das Fenster kommt danach wieder.</span></div>`;
-  document.body.appendChild(d);
+  d.innerHTML = `<div class="box">${sparks}<div class="dicebig">🎲</div><div class="big">Du bist dran!</div><div class="sub">Würfle, um Rohstoffe zu bekommen.</div><button id="tbRoll">🎲 Jetzt würfeln</button><div class="tbt" id="tbTimer"></div><span class="later">Tippe daneben, um vorher einen Ritter zu spielen. Das Fenster kommt danach wieder.</span></div>`;
+  document.body.appendChild(d); tickTimer();
   d.addEventListener('click', (ev) => { if (ev.target.id === 'tbRoll') send({ type: 'roll' }); else tbDismissedV = state.version; hideTurnBanner(); });
   if (!fresh) return;
   if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (e) {} }
