@@ -198,7 +198,7 @@ export function create(container, opts = {}) {
     }
     known.clear(); seen.forEach((k) => known.add(k));
     let anim = false;
-    sets.forEach((s) => { if (writeSet(s, now)) anim = true; });
+    sets.forEach((s) => { if (writeSet(s, now)) { anim = true; s.dirty = true; } });
     return anim;
   }
 
@@ -347,7 +347,17 @@ export function create(container, opts = {}) {
   canvas.addEventListener('webglcontextlost', (ev) => { ev.preventDefault(); if (!disposed && opts.onLost) opts.onLost(); });
 
   // ---------- Würfeln ----------
-  function rollDice(values, onSettled) { dice.layout(W / H, W); dice.roll(values, onSettled); wake(4000); }
+  function rollDice(values, onSettled) {
+    let fired = false;
+    const once = () => { if (!fired) { fired = true; if (onSettled) onSettled(); } };
+    // Im Hintergrund läuft keine Animation: Ergebnis sofort melden, nichts nachträglich abspielen
+    if (document.visibilityState === 'hidden') { once(); return; }
+    dice.layout(W / H, W); dice.roll(values, once); wake(4000);
+    setTimeout(once, 2800); // falls der Tab während des Wurfs in den Hintergrund geht
+  }
+  // Zurück aus dem Hintergrund: sofort neu zeichnen (fertige Animationen springen auf ihr Ende)
+  const onVis = () => { if (document.visibilityState === 'visible') { lastRender = 0; wake(600); } };
+  document.addEventListener('visibilitychange', onVis);
 
   // ---------- Schleife ----------
   let running = true, lastRender = 0, shadowsDirty = true, lastAz = null, lastBusy = 0;
@@ -402,7 +412,8 @@ export function create(container, opts = {}) {
     }
     // Bau-Animationen
     let animating = false;
-    sets.forEach((s) => { if (s.items.some((it) => it.born && now - it.born < 560)) { writeSet(s, now); animating = true; } });
+    // So lange schreiben, bis jedes Teil seine volle Größe hat – auch wenn der Tab zwischendurch im Hintergrund war
+    sets.forEach((s) => { if (s.dirty) { if (!writeSet(s, now)) s.dirty = false; animating = true; } });
     if (animating) shadowsDirty = true;
     pops = animating ? [1] : [];
     for (let i = waves.length - 1; i >= 0; i--) {
@@ -438,6 +449,7 @@ export function create(container, opts = {}) {
   function dispose() {
     disposed = true;
     running = false;
+    document.removeEventListener('visibilitychange', onVis);
     if (ro) ro.disconnect();
     controls.dispose();
     if (world) world.dispose();
