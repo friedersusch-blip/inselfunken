@@ -32,7 +32,8 @@ const Game = (() => {
   const COLORS = ['#e0483e', '#3b7dd8', '#2f9e4f', '#f08c1a'];
   const COLOR_NAMES = ['Rot', 'Blau', 'Grün', 'Orange'];
   const WIN = 10;
-  const LIMITS = { pfad: 15, huette: 4, turm: 4 };
+  const LIMITS = { pfad: 15, huette: 5, turm: 4 };
+  const TURN_SECONDS = 90; // so lange dauert ein Zug höchstens, danach endet er automatisch
 
   const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const emptyHand = () => ({ holz: 0, lehm: 0, wolle: 0, getreide: 0, erz: 0 });
@@ -288,6 +289,48 @@ const Game = (() => {
     s.lastSteal = { thief: s.current, victim, res: r, v: s.version + 1 };
   }
 
+  // ---------- Zeit abgelaufen ----------
+  // Beendet den Zug des aktuellen Spielers automatisch. Offene Pflichtschritte werden zufällig erledigt:
+  // abwerfen, Räuber versetzen, klauen, würfeln (falls noch nicht geschehen). Gratis-Pfade verfallen.
+  function randomCards(hand, n) {
+    const pool = []; RES.forEach((r) => { for (let i = 0; i < hand[r]; i++) pool.push(r); });
+    shuffle(pool);
+    const c = emptyHand(); pool.slice(0, n).forEach((r) => c[r]++);
+    return c;
+  }
+  function timeoutTurn(s) {
+    if (s.phase !== 'play') return false;
+    const pi = s.current, turn = s.turnNo;
+    log(s, `⏱ Zeit um! Der Zug von ${P(s, pi)} endet automatisch.`);
+    s.trade = null;
+    for (let guard = 0; guard < 30 && s.phase === 'play' && s.turnNo === turn; guard++) {
+      const pd = s.pending;
+      if (pd && pd.type === 'discard') {
+        Object.keys(pd.need).forEach((k) => {
+          const i = Number(k), c = randomCards(s.players[i].hand, pd.need[k]);
+          pay(s.players[i].hand, c);
+          log(s, `${P(s, i)} wirft automatisch ${handSize(c)} Karten ab.`);
+        });
+        startGhost(s);
+      } else if (pd && pd.type === 'ghost') {
+        // Bevorzugt ein Feld mit fremden, ohne eigene Gebäude
+        const scored = s.board.hexes.filter((h) => h.id !== s.ghost).map((h) => {
+          const owners = h.verts.map((v) => s.buildings[v]).filter(Boolean).map((b) => b.owner);
+          return { id: h.id, sc: (owners.includes(pi) ? -10 : 0) + owners.length + Math.random() };
+        }).sort((a, b) => b.sc - a.sc);
+        s.ghost = scored[0].id;
+        log(s, '🦹 Der Räuber wird automatisch versetzt.');
+        afterGhostMove(s);
+      } else if (pd && pd.type === 'steal') {
+        steal(s, pd.candidates[Math.floor(Math.random() * pd.candidates.length)]); s.pending = null;
+      } else if (pd) s.pending = null;
+      else if (!s.rolled) doApply(s, pi, { type: 'roll' });
+      else doApply(s, pi, { type: 'end_turn' });
+    }
+    s.version++;
+    return true;
+  }
+
   // ---------- Aktionen ----------
   function apply(s, pi, a) {
     const err = doApply(s, pi, a);
@@ -417,7 +460,7 @@ const Game = (() => {
       }
       case 'build_huette': {
         if (!s.rolled) return 'Erst würfeln.';
-        if (countOf(s, pi, 'huette') >= LIMITS.huette) return 'Du darfst höchstens 4 Hütten gleichzeitig haben. Baue eine zum Turm aus, dann ist wieder Platz.';
+        if (countOf(s, pi, 'huette') >= LIMITS.huette) return `Du darfst höchstens ${LIMITS.huette} Hütten gleichzeitig haben. Baue eine zum Turm aus, dann ist wieder Platz.`;
         if (!canPay(me.hand, COST.huette)) return 'Dafür fehlen dir Rohstoffe.';
         if (!validHuette(s, pi).includes(a.vertex)) return 'Hier geht keine Hütte.';
         pay(me.hand, COST.huette); s.buildings[a.vertex] = { owner: pi, type: 'huette' };
@@ -508,6 +551,6 @@ const Game = (() => {
     return 'Das geht gerade nicht.';
   }
 
-  return { numbersFair, maxCluster, tradeRate, RES, RES_INFO, TERRAIN, COST, DEV, WIN, LIMITS, newGame, apply, validHuette, validTurm, validPfad, publicVP, totalVP, handSize, canPay, roadLength, fmtRes, emptyHand };
+  return { numbersFair, maxCluster, tradeRate, RES, RES_INFO, TERRAIN, COST, DEV, WIN, LIMITS, TURN_SECONDS, timeoutTurn, newGame, apply, validHuette, validTurm, validPfad, publicVP, totalVP, handSize, canPay, roadLength, fmtRes, emptyHand };
 })();
 if (typeof module !== 'undefined') module.exports = Game;
