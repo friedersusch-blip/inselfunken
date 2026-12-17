@@ -261,6 +261,23 @@ export function rockGeometry() {
   gb.add(new THREE.IcosahedronGeometry(0.04, 1), { m: TRS(0, 0.012, 0, 0, 0, 0, 1.1, 0.62, 1), jitter: 0.022, col: (v, c) => c.set(0x7d7a74).lerp(new THREE.Color(0xb3aea4), Math.max(0, Math.min(1, 0.5 + v.y * 12))) });
   return gb.build(true);
 }
+// Grasbüschel (Dünengras, Weidegras): schmale, nach außen geneigte Halme
+export function tuftGeometry() {
+  const gb = new GB();
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.39996, lean = 0.25 + hash3(i, 1, 2) * 0.45, h = 0.05 + hash3(i, 3, 4) * 0.045;
+    const blade = new THREE.ConeGeometry(0.0045, h, 3, 1, true);
+    gb.add(blade, { m: TRS(Math.cos(a) * 0.008, h / 2 - 0.004, Math.sin(a) * 0.008, Math.sin(a) * lean, 0, -Math.cos(a) * lean), col: (v, c) => c.set(0x5d7a33).lerp(new THREE.Color(0xc9c07a), Math.max(0, Math.min(1, (v.y + h / 2) / h))) });
+  }
+  return gb.build(true);
+}
+// Treibholz: ausgebleichter, krummer Ast
+export function driftwoodGeometry() {
+  const gb = new GB();
+  gb.add(cyl(0.007, 0.011, 0.16, 6), { m: TRS(0, 0.008, 0, 0, 0, Math.PI / 2 + 0.06), jitter: 0.004, col: 0xa39784 });
+  gb.add(cyl(0.004, 0.006, 0.06, 5), { m: TRS(0.035, 0.012, 0.018, 0.9, 0.4, Math.PI / 2), col: 0x968a77 });
+  return gb.build(true);
+}
 export function bricksGeometry() {
   const gb = new GB();
   gb.add(box(0.075, 0.01, 0.055), { m: T(0, 0.005, 0), reg: 'plank', col: 0x8a6440 });

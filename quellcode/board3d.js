@@ -68,7 +68,7 @@ export function create(container, opts = {}) {
   const shared = { tileState: { value: new Array(19).fill(0) }, time: { value: 0 } };
   const geos = {
     conifer: MD.coniferGeometry(), leaf: MD.leafTreeGeometry(), bush: MD.bushGeometry(), sheep: MD.sheepGeometry(), rock: MD.rockGeometry(),
-    bricks: MD.bricksGeometry(), hay: MD.hayGeometry(), boat: MD.boatGeometry(), blades: MD.bladesGeometry(),
+    bricks: MD.bricksGeometry(), hay: MD.hayGeometry(), boat: MD.boatGeometry(), blades: MD.bladesGeometry(), tuft: MD.tuftGeometry(), driftwood: MD.driftwoodGeometry(),
   };
   const playerGeo = {};
   const pGeo = (kind, color) => { const k = kind + color; if (!playerGeo[k]) playerGeo[k] = kind === 'huette' ? MD.hutGeometry(color) : kind === 'turm' ? MD.towerGeometry(color) : MD.roadGeometry(color); return playerGeo[k]; };
