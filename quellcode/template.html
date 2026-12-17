@@ -34,6 +34,7 @@
   #boardWrap.b3mode { height: calc(100vh - 20px); border-radius: 18px; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,.5); background: #0b2436; transition: box-shadow .4s; }
   #boardWrap.b3mode #board { display: none; }
   #boardWrap.b3mode #board3d { display: block; position: absolute; inset: 0; }
+  #boardWrap.b3mode #board3d::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 55%, rgba(10,20,30,.28) 100%); }
   #boardWrap.b3mode.myturn { box-shadow: 0 0 0 4px var(--pc), 0 0 40px var(--pc), 0 10px 40px rgba(0,0,0,.5); }
   #viewBtns { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; z-index: 4; }
   #viewBtns button { background: rgba(16,28,40,.62); color: #fff; padding: 6px 10px; font-size: 13px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,.3); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
