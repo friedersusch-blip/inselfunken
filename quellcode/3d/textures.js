@@ -50,10 +50,11 @@ export function groundTextures(small) {
     const a = N.fbm(u * P, v * P, 4, P);
     const strata = Math.sin((v + a * 0.25) * Math.PI * 2 * 9) * 0.5 + 0.5;
     const crack = 1 - Math.abs(N2.noise(u * 24, v * 24, 24));
-    mix3([178, 104, 66], [138, 74, 44], strata * 0.5 + a * 0.5, o);
-    if (crack > 0.965) mix3(o, [96, 52, 32], (crack - 0.965) * 10, o);
+    mix3([172, 108, 70], [128, 78, 50], strata * 0.5 + a * 0.5, o);
+    mix3(o, [150, 118, 82], clamp01(N2.fbm(u * P, v * P + 5, 3, P) * 1.5), o); // trockene, hellere Stellen
+    if (crack > 0.965) mix3(o, [92, 54, 36], (crack - 0.965) * 10, o);
     const gr = N2.fbm(u * P * 2, v * P * 2, 3, P * 2);
-    if (gr > 0.28) mix3(o, [104, 128, 52], clamp01((gr - 0.28) * 5), o);
+    if (gr > 0.24) mix3(o, [98, 112, 60], clamp01((gr - 0.24) * 3) * 0.85, o);
     const k = 0.9 + 0.2 * N.noise(u * 96, v * 96, 96);
     o[0] *= k; o[1] *= k; o[2] *= k;
   }));
@@ -61,9 +62,12 @@ export function groundTextures(small) {
   // Wiese: Gras mit Blumen
   {
     const c = pixelCanvas(S, (u, v, o) => {
-      const a = N.fbm(u * P, v * P, 4, P), b = N2.noise(u * 80, v * 80, 80);
-      mix3([96, 152, 58], [140, 186, 80], clamp01(0.5 + a * 1.3), o);
-      const k = 0.86 + 0.24 * (b * 0.5 + 0.5);
+      const a = N.fbm(u * P, v * P, 4, P), b = N2.noise(u * 80, v * 80, 80), c2 = N2.fbm(u * P * 3, v * P * 3, 3, P * 3);
+      mix3([78, 128, 50], [132, 168, 72], clamp01(0.5 + a * 1.3), o);
+      if (c2 > 0.18) mix3(o, [158, 160, 88], clamp01((c2 - 0.18) * 3) * 0.55, o); // trockenes Gras
+      if (c2 < -0.25) mix3(o, [60, 102, 42], clamp01((-0.25 - c2) * 3) * 0.6, o); // Klee, dunkler
+      const blade = N.noise(u * 160, v * 160, 160) * 0.5 + 0.5;
+      const k = (0.86 + 0.24 * (b * 0.5 + 0.5)) * (0.94 + blade * 0.1);
       o[0] *= k; o[1] *= k; o[2] *= k;
     });
     const g = c.getContext('2d'), R = rng(5);
@@ -98,9 +102,10 @@ export function groundTextures(small) {
     const crack = 1 - Math.abs(N2.noise(u * 12 + a, v * 12, 12));
     const strata = Math.sin((v * 7 + a * 1.5) * Math.PI * 2) * 0.5 + 0.5;
     const fine = N2.fbm(u * P * 6, v * P * 6, 3, P * 6);
-    let l = 196 + a * 55 + strata * 10 + fine * 30;
-    if (crack > 0.955) l -= (crack - 0.955) * 900;
-    o[0] = l; o[1] = l * 0.99; o[2] = l * 0.97;
+    let l = 190 + a * 50 + strata * 18 + fine * 34;
+    if (crack > 0.972) l -= (crack - 0.972) * 1400;
+    const warm = N.fbm(u * P * 2 + 7, v * P * 2, 3, P * 2); // stellenweise wärmerer, bräunlicher Fels
+    o[0] = l * (1 + warm * 0.06); o[1] = l * (0.99 + warm * 0.02); o[2] = l * (0.97 - warm * 0.05);
   }));
 
   // Sand mit Rippeln
@@ -312,12 +317,46 @@ export function diceFace(v) {
 }
 
 // ---------------- Himmel ----------------
-export function skyTexture() {
-  const c = makeCanvas(4, 256), g = c.getContext('2d');
-  const gr = g.createLinearGradient(0, 0, 0, 256);
-  gr.addColorStop(0, '#5f9cc8'); gr.addColorStop(0.55, '#a9d0e6'); gr.addColorStop(1, '#d8ecf2');
-  g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+// Himmel als Rundum-Bild (bleibt beim Drehen an seinem Platz) mit Wolken über dem Horizont
+export function skyTexture(small) {
+  const W = small ? 1024 : 2048, H = W / 2, c = makeCanvas(W, H), g = ctx2d(c);
+  const gr = g.createLinearGradient(0, 0, 0, H);
+  gr.addColorStop(0, '#4f8fc0'); gr.addColorStop(0.32, '#7fb3d8'); gr.addColorStop(0.47, '#bcd9e8'); gr.addColorStop(0.5, '#d4e7ee'); gr.addColorStop(1, '#d4e7ee');
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  // Wolken in kleiner Auflösung berechnen und weich hochskalieren (spart Rechenzeit)
+  const cw = 384, ch = 64, cc = makeCanvas(cw, ch), cg = ctx2d(cc), img = cg.createImageData(cw, ch), d = img.data;
+  const N = makeNoise(57), N2 = makeNoise(91), per = 8;
+  for (let y = 0; y < ch; y++) {
+    const hgt = 1 - (y + 0.5) / ch; // 0 = Horizont, 1 = oberer Rand des Wolkenbands
+    const band = smooth(0.0, 0.12, hgt) * (1 - smooth(0.45, 1.0, hgt));
+    for (let x = 0; x < cw; x++) {
+      const u = x / cw, v = y / ch;
+      const n = N.fbm(u * per, v * 2.2, 5, per) * 0.5 + 0.5, m = N2.fbm(u * per * 2, v * 4.4, 3, per * 2) * 0.5 + 0.5;
+      const cov = smooth(0.5, 0.7, n * 0.85 + m * 0.25) * band;
+      const shade = 0.8 + 0.2 * smooth(0.45, 0.8, n) * (0.7 + 0.3 * hgt);
+      const i = (y * cw + x) * 4;
+      d[i] = 250 * shade; d[i + 1] = 252 * shade; d[i + 2] = 255 * shade; d[i + 3] = Math.round(cov * 255);
+    }
+  }
+  cg.putImageData(img, 0, 0);
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  // Wolkenband liegt zwischen Horizont (H/2) und etwa 30° Höhe
+  const top = H / 2 - H * 0.17;
+  g.drawImage(cc, 0, top, W, H / 2 - top);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping;
+  return t;
+}
+// Weiches, kachelbares Rauschen für großflächige Farbunterschiede und Wolkenschatten
+export function macroTexture() {
+  const S = 128, N = makeNoise(73), N2 = makeNoise(17), data = new Uint8Array(S * S * 4);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = x / S, v = y / S, i = (y * S + x) * 4;
+    data[i] = Math.round(clamp01(0.5 + N.fbm(u * 4, v * 4, 4, 4) * 0.9) * 255);
+    data[i + 1] = Math.round(clamp01(0.5 + N2.fbm(u * 3, v * 3, 4, 3) * 0.9) * 255);
+    data[i + 2] = 0; data[i + 3] = 255;
+  }
+  const t = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
   return t;
 }
 

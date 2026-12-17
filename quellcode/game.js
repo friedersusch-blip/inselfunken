@@ -157,7 +157,7 @@ const Game = (() => {
       phase: 'setup', board,
       players: names.map((name, i) => ({ name, color: COLORS[i], colorName: COLOR_NAMES[i], hand: emptyHand(), dev: [], jaeger: 0, playedDevThisTurn: false })),
       buildings: {}, roads: {},
-      ghost: board.hexes.find((h) => h.terrain === 'wueste').id,
+      ghost: board.hexes.find((h) => h.terrain === 'wueste').id, ghostOwner: null,
       current: 0, turnNo: 0, rolled: false, dice: null,
       setup: { order, idx: 0, step: 'huette', lastVertex: null },
       pending: null, trade: null, devDeck,
@@ -261,18 +261,27 @@ const Game = (() => {
   // ---------- Würfeln / Ertrag ----------
   function distribute(s, n) {
     const got = s.players.map(() => emptyHand());
+    const loot = emptyHand(); // Ertrag des Räuber-Feldes: geht an den, der den Räuber gesetzt hat
     for (const h of s.board.hexes) {
-      if (h.num !== n || h.id === s.ghost) continue;
+      if (h.num !== n) continue;
       const r = TERRAIN[h.terrain].res;
-      for (const v of h.verts) { const b = s.buildings[v]; if (b) got[b.owner][r] += b.type === 'turm' ? 2 : 1; }
+      const robbed = h.id === s.ghost;
+      if (robbed && s.ghostOwner == null) continue; // Räuber steht noch am Start: Feld nur blockiert
+      for (const v of h.verts) { const b = s.buildings[v]; if (b) (robbed ? loot : got[b.owner])[r] += b.type === 'turm' ? 2 : 1; }
     }
     got.forEach((g, i) => { if (handSize(g)) { gain(s.players[i].hand, g); log(s, `${P(s, i)} erhält ${fmtRes(g)}`); } });
+    if (handSize(loot)) {
+      gain(s.players[s.ghostOwner].hand, loot);
+      log(s, `🦹 ${P(s, s.ghostOwner)} kassiert über den Räuber ${fmtRes(loot)}`);
+    }
   }
 
   function startGhost(s) { s.pending = { type: 'ghost' }; }
 
   function afterGhostMove(s) {
     const h = s.board.hexes[s.ghost];
+    s.ghostOwner = s.current;
+    if (h.num) log(s, `🦹 Wird die ${h.num} gewürfelt, bekommt ${P(s, s.current)} den Ertrag dieses Feldes (Hütte 1, Turm 2).`);
     const cands = [...new Set(h.verts.map((v) => s.buildings[v]).filter((b) => b && b.owner !== s.current).map((b) => b.owner))]
       .filter((o) => handSize(s.players[o].hand) > 0);
     if (cands.length === 0) s.pending = null;
@@ -298,6 +307,24 @@ const Game = (() => {
     const c = emptyHand(); pool.slice(0, n).forEach((r) => c[r]++);
     return c;
   }
+  // Abwerfen nach einer 7 dauert zu lange: fehlende Karten zufällig abwerfen, dann geht es mit dem Räuber weiter
+  function autoDiscard(s) {
+    const pd = s.pending;
+    if (!pd || pd.type !== 'discard') return;
+    Object.keys(pd.need).forEach((k) => {
+      const i = Number(k), c = randomCards(s.players[i].hand, pd.need[k]);
+      pay(s.players[i].hand, c);
+      log(s, `${P(s, i)} wirft automatisch ${handSize(c)} Karten ab.`);
+    });
+    startGhost(s);
+  }
+  function timeoutDiscard(s) {
+    if (s.phase !== 'play' || !s.pending || s.pending.type !== 'discard') return false;
+    log(s, '⏱ Zeit zum Abwerfen ist um.');
+    autoDiscard(s);
+    s.version++;
+    return true;
+  }
   function timeoutTurn(s) {
     if (s.phase !== 'play') return false;
     const pi = s.current, turn = s.turnNo;
@@ -305,14 +332,8 @@ const Game = (() => {
     s.trade = null;
     for (let guard = 0; guard < 30 && s.phase === 'play' && s.turnNo === turn; guard++) {
       const pd = s.pending;
-      if (pd && pd.type === 'discard') {
-        Object.keys(pd.need).forEach((k) => {
-          const i = Number(k), c = randomCards(s.players[i].hand, pd.need[k]);
-          pay(s.players[i].hand, c);
-          log(s, `${P(s, i)} wirft automatisch ${handSize(c)} Karten ab.`);
-        });
-        startGhost(s);
-      } else if (pd && pd.type === 'ghost') {
+      if (pd && pd.type === 'discard') autoDiscard(s);
+      else if (pd && pd.type === 'ghost') {
         // Bevorzugt ein Feld mit fremden, ohne eigene Gebäude
         const scored = s.board.hexes.filter((h) => h.id !== s.ghost).map((h) => {
           const owners = h.verts.map((v) => s.buildings[v]).filter(Boolean).map((b) => b.owner);
@@ -551,6 +572,6 @@ const Game = (() => {
     return 'Das geht gerade nicht.';
   }
 
-  return { numbersFair, maxCluster, tradeRate, RES, RES_INFO, TERRAIN, COST, DEV, WIN, LIMITS, TURN_SECONDS, timeoutTurn, newGame, apply, validHuette, validTurm, validPfad, publicVP, totalVP, handSize, canPay, roadLength, fmtRes, emptyHand };
+  return { numbersFair, maxCluster, tradeRate, RES, RES_INFO, TERRAIN, COST, DEV, WIN, LIMITS, TURN_SECONDS, timeoutTurn, timeoutDiscard, newGame, apply, validHuette, validTurm, validPfad, publicVP, totalVP, handSize, canPay, roadLength, fmtRes, emptyHand };
 })();
 if (typeof module !== 'undefined') module.exports = Game;

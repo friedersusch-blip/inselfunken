@@ -230,22 +230,35 @@ export function robberParts() {
 // ---------------- Natur ----------------
 export function coniferGeometry() {
   const gb = new GB();
-  gb.add(cyl(0.011, 0.016, 0.07, 6), { m: T(0, 0.035, 0), col: 0x4a321c });
-  const layers = [[0.078, 0.11, 0.095], [0.064, 0.1, 0.145], [0.05, 0.09, 0.19], [0.034, 0.075, 0.23]];
-  layers.forEach(([r, h, y], i) => gb.add(new THREE.ConeGeometry(r, h, 9, 2), { m: T(0, y, 0), jitter: 0.008, col: (v, c) => c.set(0x1f4a24).lerp(new THREE.Color(0x3f7a3a), Math.min(1, (v.y + h / 2) / h * 0.6 + i * 0.12)) }));
+  gb.add(cyl(0.008, 0.015, 0.09, 6), { m: T(0, 0.045, 0), col: 0x4a321c });
+  const dark = new THREE.Color(0x173a1f), light = new THREE.Color(0x4a7a3c);
+  // 5 Etagen, unten breit und dunkel (Eigenschatten), Spitzen der Zweige heller
+  const layers = [[0.086, 0.1, 0.085], [0.072, 0.095, 0.125], [0.058, 0.09, 0.162], [0.043, 0.08, 0.197], [0.027, 0.07, 0.232]];
+  layers.forEach(([r, h, y], i) => gb.add(new THREE.ConeGeometry(r, h, 9, 2), { m: TRS(0, y, 0, 0, i * 1.3, 0), jitter: 0.011, col: (v, c) => {
+    const rim = 1 - (v.y + h / 2) / h; // 1 = untere Außenkante der Etage
+    c.copy(dark).lerp(light, Math.min(1, 0.12 + i * 0.1 + rim * 0.38));
+  } }));
   return gb.build(true);
 }
 export function leafTreeGeometry() {
   const gb = new GB();
-  gb.add(cyl(0.01, 0.016, 0.1, 6), { m: T(0, 0.05, 0), col: 0x553a20 });
-  [[0, 0.15, 0, 0.065], [0.04, 0.12, 0.02, 0.048], [-0.035, 0.125, -0.02, 0.05], [0.005, 0.125, -0.04, 0.045]].forEach(([x, y, z, r]) =>
-    gb.add(new THREE.IcosahedronGeometry(r, 1), { m: T(x, y, z), jitter: r * 0.35, col: (v, c) => c.set(0x2f6a28).lerp(new THREE.Color(0x7fb04a), Math.max(0, Math.min(1, 0.4 + v.y / r * 0.5))) }));
+  gb.add(cyl(0.008, 0.015, 0.12, 6), { m: T(0, 0.06, 0), col: 0x4f3720 });
+  gb.add(cyl(0.004, 0.006, 0.06, 5), { m: TRS(0.016, 0.1, 0, 0, 0, -0.7), col: 0x4f3720 });
+  gb.add(cyl(0.004, 0.006, 0.055, 5), { m: TRS(-0.014, 0.105, 0.006, 0.3, 0, 0.75), col: 0x4f3720 });
+  const dark = new THREE.Color(0x214a1c), light = new THREE.Color(0x86ae4e);
+  // Blätterbüschel als Kuppel; unten und innen dunkler (Eigenschatten)
+  const clumps = [[0, 0.165, 0, 0.058], [0.05, 0.135, 0.01, 0.045], [-0.045, 0.14, -0.02, 0.047], [0.01, 0.135, -0.05, 0.043], [-0.012, 0.13, 0.048, 0.044], [0.03, 0.19, 0.025, 0.04], [-0.028, 0.195, -0.01, 0.038]];
+  clumps.forEach(([x, y, z, r]) => gb.add(new THREE.IcosahedronGeometry(r, 1), { m: T(x, y, z), jitter: r * 0.4, col: (v, c) => {
+    const up = v.y / r, out = (v.x * x + v.z * z) / (r * Math.hypot(x, z) + 1e-4);
+    c.copy(dark).lerp(light, Math.max(0, Math.min(1, 0.3 + up * 0.32 + (y - 0.13) * 3.5 + Math.max(0, out) * 0.12)));
+  } }));
   return gb.build(true);
 }
 export function bushGeometry() {
   const gb = new GB();
-  [[0, 0.025, 0, 0.035], [0.03, 0.02, 0.01, 0.026], [-0.025, 0.02, -0.01, 0.028]].forEach(([x, y, z, r]) =>
-    gb.add(new THREE.IcosahedronGeometry(r, 1), { m: T(x, y, z), jitter: r * 0.3, col: (v, c) => c.set(0x3d6e2c).lerp(new THREE.Color(0x86b350), Math.max(0, Math.min(1, 0.5 + v.y / r * 0.5))) }));
+  const dark = new THREE.Color(0x2c561f), light = new THREE.Color(0x8cb655);
+  [[0, 0.026, 0, 0.034], [0.03, 0.02, 0.012, 0.026], [-0.026, 0.019, -0.01, 0.027], [0.006, 0.018, -0.03, 0.022], [-0.008, 0.04, 0.012, 0.022]].forEach(([x, y, z, r]) =>
+    gb.add(new THREE.IcosahedronGeometry(r, 1), { m: T(x, y, z), jitter: r * 0.35, col: (v, c) => c.copy(dark).lerp(light, Math.max(0, Math.min(1, 0.4 + v.y / r * 0.45 + (y - 0.02) * 6))) }));
   return gb.build(true);
 }
 export function sheepGeometry() {
@@ -259,6 +272,23 @@ export function sheepGeometry() {
 export function rockGeometry() {
   const gb = new GB();
   gb.add(new THREE.IcosahedronGeometry(0.04, 1), { m: TRS(0, 0.012, 0, 0, 0, 0, 1.1, 0.62, 1), jitter: 0.022, col: (v, c) => c.set(0x7d7a74).lerp(new THREE.Color(0xb3aea4), Math.max(0, Math.min(1, 0.5 + v.y * 12))) });
+  return gb.build(true);
+}
+// Grasbüschel (Dünengras, Weidegras): schmale, nach außen geneigte Halme
+export function tuftGeometry() {
+  const gb = new GB();
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.39996, lean = 0.25 + hash3(i, 1, 2) * 0.45, h = 0.05 + hash3(i, 3, 4) * 0.045;
+    const blade = new THREE.ConeGeometry(0.0045, h, 3, 1, true);
+    gb.add(blade, { m: TRS(Math.cos(a) * 0.008, h / 2 - 0.004, Math.sin(a) * 0.008, Math.sin(a) * lean, 0, -Math.cos(a) * lean), col: (v, c) => c.set(0x5d7a33).lerp(new THREE.Color(0xc9c07a), Math.max(0, Math.min(1, (v.y + h / 2) / h))) });
+  }
+  return gb.build(true);
+}
+// Treibholz: ausgebleichter, krummer Ast
+export function driftwoodGeometry() {
+  const gb = new GB();
+  gb.add(cyl(0.007, 0.011, 0.16, 6), { m: TRS(0, 0.008, 0, 0, 0, Math.PI / 2 + 0.06), jitter: 0.004, col: 0xa39784 });
+  gb.add(cyl(0.004, 0.006, 0.06, 5), { m: TRS(0.035, 0.012, 0.018, 0.9, 0.4, Math.PI / 2), col: 0x968a77 });
   return gb.build(true);
 }
 export function bricksGeometry() {

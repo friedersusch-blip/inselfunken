@@ -34,6 +34,7 @@
   #boardWrap.b3mode { height: calc(100vh - 20px); border-radius: 18px; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,.5); background: #0b2436; transition: box-shadow .4s; }
   #boardWrap.b3mode #board { display: none; }
   #boardWrap.b3mode #board3d { display: block; position: absolute; inset: 0; }
+  #boardWrap.b3mode #board3d::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 55%, rgba(10,20,30,.28) 100%); }
   #boardWrap.b3mode.myturn { box-shadow: 0 0 0 4px var(--pc), 0 0 40px var(--pc), 0 10px 40px rgba(0,0,0,.5); }
   #viewBtns { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; z-index: 4; }
   #viewBtns button { background: rgba(16,28,40,.62); color: #fff; padding: 6px 10px; font-size: 13px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,.3); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
@@ -164,7 +165,7 @@
     <div class="card"><h3>Chronik</h3><div id="log"></div></div>
     <div class="card costs"><h3>Baukosten & Regeln</h3>
       <div id="costs"></div>
-      <div class="hint" style="margin-top:6px">Hütte = 1 Punkt, Turm = 2 Punkte. Jeder darf höchstens 5 Hütten gleichzeitig haben; wird eine zum Turm, ist wieder Platz frei. Ein Zug dauert höchstens 90 Sekunden, dann endet er automatisch (fehlendes Würfeln, Abwerfen oder Räuber-Versetzen wird dabei zufällig erledigt). Wer fertig ist, kann jederzeit vorher „Zug beenden“ tippen. längster Pfad (ab 5) und größte Rittermacht (ab 3) je 2 Punkte. Hütten brauchen Abstand von einem Feld zu jeder anderen Hütte. Bei einer 7 kommt der Räuber: Wer mehr als 7 Karten hat, wirft die Hälfte ab, dann wird der Räuber versetzt und blockiert sein Feld. Tauschen mit der Bank: 4 gleiche gegen 1. Mit einer Hütte oder einem Turm an einem Hafen: 3:1 (❓-Hafen) oder 2:1 für den abgebildeten Rohstoff.</div>
+      <div class="hint" style="margin-top:6px">Hütte = 1 Punkt, Turm = 2 Punkte. Jeder darf höchstens 5 Hütten gleichzeitig haben; wird eine zum Turm, ist wieder Platz frei. Ein Zug dauert höchstens 90 Sekunden, dann endet er automatisch (fehlendes Würfeln, Abwerfen oder Räuber-Versetzen wird dabei zufällig erledigt). Wer fertig ist, kann jederzeit vorher „Zug beenden“ tippen. Längster Pfad (ab 5) und größte Rittermacht (ab 3) je 2 Punkte. Hütten brauchen Abstand von einem Feld zu jeder anderen Hütte. Bei einer 7 kommt der Räuber: Wer mehr als 7 Karten hat, wirft die Hälfte ab (dafür gibt es 20 Sekunden extra, danach wird zufällig abgeworfen), dann wird der Räuber versetzt. Wird danach die Zahl seines Feldes gewürfelt, bekommen die Besitzer nichts, sondern der Spieler, der den Räuber gesetzt hat, bekommt den ganzen Ertrag: 1 Rohstoff je Hütte, 2 je Turm an diesem Feld. Steht nichts daran, bringt das Feld nichts. Tauschen mit der Bank: 4 gleiche gegen 1. Mit einer Hütte oder einem Turm an einem Hafen: 3:1 (❓-Hafen) oder 2:1 für den abgebildeten Rohstoff.</div>
     </div>
   </div>
 </div>
@@ -196,6 +197,17 @@ if (sandboxed || typeof Peer === 'undefined') {
   document.getElementById('lobby').prepend(w);
 }
 const params = new URLSearchParams(location.search);
+// Neue Version online? Dann beim Öffnen einmal frisch laden (GitHub Pages lässt die Seite sonst bis zu 10 Minuten im Browser-Cache)
+const BUILD = '/*BUILDID*/';
+if (/^https?:$/.test(location.protocol)) {
+  fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+    if (!j || !j.v || j.v === BUILD || peer) return; // gleich, oder schon in Lobby/Spiel: nicht stören
+    const u = new URL(location.href);
+    if (u.searchParams.get('v') === j.v) return; // schon versucht, nicht im Kreis laden
+    u.searchParams.set('v', j.v);
+    location.replace(u.toString());
+  }).catch(() => {});
+}
 function peerOptions() {
   const ps = params.get('ps');
   if (!ps) return { debug: 1 };
@@ -302,21 +314,30 @@ function hostAct(seat, a, conn) {
 }
 // ---------------- Zug-Timer (nur der Gastgeber zählt) ----------------
 const TURN_MS = (Number(params.get('zugzeit')) || G.TURN_SECONDS) * 1000; // ?zugzeit=… nur zum Testen
-let timerTurn = null;
+const DISCARD_MS = 20000; // Zeitfenster zum Abwerfen nach einer 7 (zählt nicht zum Zug)
+let timerTurn = null, timerPend = null, savedLeft = null;
+// Wird bei jeder Änderung und alle 0,5 s aufgerufen. Fristen ändern sich nur beim Wechsel von Zug oder Pflichtschritt.
 function syncTimer() {
   if (!isHost || !state) return;
-  if (state.phase !== 'play') { state.deadline = null; timerTurn = null; return; }
+  if (state.phase !== 'play') { state.deadline = null; timerTurn = null; timerPend = null; savedLeft = null; return; }
   const now = Date.now();
-  if (state.turnNo !== timerTurn || !state.deadline) { timerTurn = state.turnNo; state.deadline = now + TURN_MS; }
-  // Bei Räuber, Abwerfen und Klauen bleiben mindestens 15 Sekunden
-  if (state.pending && state.pending.type !== 'freeRoads' && state.deadline - now < 15000) state.deadline = now + 15000;
+  if (state.turnNo !== timerTurn || !state.deadline) { timerTurn = state.turnNo; timerPend = null; savedLeft = null; state.deadline = now + TURN_MS; }
+  const pk = state.pending && state.pending.type !== 'freeRoads' ? state.pending.type : null;
+  if (pk === timerPend) return;
+  // Abwerfen vorbei: der Spieler am Zug bekommt seine Restzeit zurück
+  if (timerPend === 'discard' && savedLeft !== null) { state.deadline = now + savedLeft; savedLeft = null; }
+  if (pk === 'discard') { savedLeft = Math.max(0, state.deadline - now); state.deadline = now + DISCARD_MS; }
+  else if (pk && state.deadline - now < 15000) state.deadline = now + 15000; // Räuber versetzen / klauen: mindestens 15 s
+  timerPend = pk;
 }
 setInterval(() => {
   if (!isHost || !state || state.phase !== 'play') return;
   const before = state.deadline;
   syncTimer();
-  if (Date.now() >= state.deadline) { G.timeoutTurn(state); broadcast(); }
-  else if (state.deadline !== before) broadcast();
+  if (Date.now() >= state.deadline) {
+    if (state.pending && state.pending.type === 'discard') G.timeoutDiscard(state); else G.timeoutTurn(state);
+    broadcast();
+  } else if (state.deadline !== before) broadcast();
 }, 500);
 function broadcast() {
   syncTimer();
@@ -753,7 +774,7 @@ function pick3D(kind, id) {
 let boardHintIntro = 0;
 function updateBoardHint(mode) {
   const el = $('boardHint');
-  const txt = { huette: 'Tippe auf einen leuchtenden Platz für deine Hütte.', pfad: 'Tippe auf eine leuchtende Kante für deinen Pfad.', turm: 'Tippe auf eine deiner Hütten mit Ring, um sie zum Turm auszubauen.', ghost: 'Tippe auf ein leuchtendes Feld, um den Räuber dorthin zu stellen.' }[mode];
+  const txt = { huette: 'Tippe auf einen leuchtenden Platz für deine Hütte.', pfad: 'Tippe auf eine leuchtende Kante für deinen Pfad.', turm: 'Tippe auf eine deiner Hütten mit Ring, um sie zum Turm auszubauen.', ghost: 'Tippe auf ein Feld für den Räuber. Wird seine Zahl gewürfelt, bekommst du dessen Rohstoffe (Hütte 1, Turm 2).' }[mode];
   const intro = view3D && Date.now() - boardHintIntro < 9000;
   const show = view3D && (txt || intro);
   el.classList.toggle('hidden', !show);
@@ -823,7 +844,7 @@ function renderStatus() {
   else if (s.pending) {
     const p = s.pending;
     if (p.type === 'discard') hint = p.need[mySeat] ? `Du musst ${p.need[mySeat]} Karten abwerfen.` : 'Warte, bis alle abgeworfen haben …';
-    else if (p.type === 'ghost') hint = mine ? 'Klicke auf ein Feld, um den Räuber dorthin zu stellen.' : 'Der Räuber wird versetzt …';
+    else if (p.type === 'ghost') hint = mine ? 'Klicke auf ein Feld für den Räuber. Wird seine Zahl gewürfelt, bekommst du die Rohstoffe aller Hütten (1) und Türme (2) daran.' : 'Der Räuber wird versetzt …';
     else if (p.type === 'steal') hint = mine ? 'Wähle, wen du beklaust.' : 'Es wird geklaut …';
     else if (p.type === 'freeRoads') hint = mine ? `Baue noch ${p.left} kostenlose${p.left === 1 ? 'n' : ''} Pfad${p.left === 1 ? '' : 'e'}.` : '';
   } else if (s.phase === 'play' && mine) hint = s.rolled ? 'Baue, handle oder beende deinen Zug.' : 'Würfle über das Würfelfenster (oder spiele vorher einen Ritter).';
@@ -880,12 +901,14 @@ function tickTimer() {
   if (ms === null) { el.classList.add('hidden'); return; }
   const sec = Math.ceil(ms / 1000), mine = state.current === mySeat, cur = state.players[state.current];
   const clock = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
-  const html = `<span class="dot" style="background:${cur.color}"></span>${mine ? 'Du' : esc(cur.name)} · ⏱ ${clock}`;
+  const label = state.pending && state.pending.type === 'discard' ? '🦹 Abwerfen' : mine ? 'Du' : esc(cur.name);
+  const html = `<span class="dot" style="background:${cur.color}"></span>${label} · ⏱ ${clock}`;
   if (html !== timerHTML) { el.innerHTML = html; timerHTML = html; }
   el.classList.remove('hidden');
   el.classList.toggle('low', sec <= 30 && sec > 10); el.classList.toggle('crit', sec <= 10);
   const tb = $('tbTimer'); if (tb) tb.textContent = `⏱ Noch ${clock}`;
-  if (mine && sec <= 10 && sec > 0 && warnedTurn !== state.turnNo) {
+  const dt = $('discTimer'); if (dt) dt.textContent = state.pending && state.pending.type === 'discard' ? `⏱ Noch ${clock}, danach wird zufällig abgeworfen.` : '';
+  if (mine && sec <= 10 && sec > 0 && warnedTurn !== state.turnNo && !(state.pending && state.pending.type === 'discard')) {
     warnedTurn = state.turnNo;
     toast('⏱ Noch 10 Sekunden, dann endet dein Zug automatisch.');
     if (navigator.vibrate) { try { navigator.vibrate(200); } catch (e) {} }
@@ -1035,7 +1058,7 @@ function renderPlayers() {
   const s = state;
   $('players').innerHTML = s.players.map((p, i) => {
     const vp = i === mySeat ? G.totalVP(s, i) : G.publicVP(s, i);
-    const badges = (s.longest.owner === i ? `<span class="badge">🛤️ längster Pfad</span>` : '') + (s.army.owner === i ? `<span class="badge">⚔️ Rittermacht</span>` : '');
+    const badges = (s.longest.owner === i ? `<span class="badge">🛤️ längster Pfad</span>` : '') + (s.army.owner === i ? `<span class="badge">⚔️ Rittermacht</span>` : '') + (s.ghostOwner === i ? `<span class="badge" title="Bekommt den Ertrag des Räuber-Feldes">🦹 Räuber</span>` : '');
     return `<div class="pl ${s.current === i ? 'cur' : ''} ${online[i] === false ? 'off' : ''}"><span class="dot" style="background:${p.color}"></span><div class="nm">${esc(p.name)}${i === mySeat ? ' (du)' : ''}${online[i] === false ? ' – offline' : ''}${badges}<div class="st">🃏 ${G.handSize(p.hand)} · ✨ ${p.dev.length} · ⚔️ ${p.jaeger} · 🛤️ ${G.roadLength(s, i)}</div></div><div class="vp" title="Ruhmpunkte">${vp}⭐</div></div>`;
   }).join('') + `<div class="hint" style="margin-top:4px">Ziel: ${G.WIN}⭐. Ruhmesblätter anderer Spieler bleiben geheim.</div>`;
 }
@@ -1055,7 +1078,7 @@ function renderModal() {
   }
   if (s.pending && s.pending.type === 'discard' && s.pending.need[mySeat]) {
     const n = s.pending.need[mySeat], sel = G.handSize(discardSel);
-    h = `<div class="overlay"><div class="modal"><h2>🦹 Der Räuber kommt!</h2><p>Du hast zu viele Karten. Wirf <b>${n}</b> ab (gewählt: ${sel}).</p>${counterRow(discardSel, 'disc')}<div class="row"><button data-discard="1" ${sel === n ? '' : 'disabled'}>Abwerfen</button></div></div></div>`;
+    h = `<div class="overlay"><div class="modal"><h2>🦹 Der Räuber kommt!</h2><p>Du hast zu viele Karten. Wirf <b>${n}</b> ab (gewählt: ${sel}).</p>${counterRow(discardSel, 'disc')}<div class="row"><button data-discard="1" ${sel === n ? '' : 'disabled'}>Abwerfen</button></div><div class="hint" id="discTimer"></div></div></div>`;
   } else if (s.pending && s.pending.type === 'steal' && s.current === mySeat) {
     h = `<div class="overlay"><div class="modal"><h2>Wen beklaust du?</h2><div class="row">${s.pending.candidates.map((c) => `<button data-steal="${c}" style="background:${s.players[c].color}">${esc(s.players[c].name)} (${G.handSize(s.players[c].hand)} Karten)</button>`).join('')}</div></div></div>`;
   } else if (s.phase === 'ended') {

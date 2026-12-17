@@ -19,6 +19,10 @@ let html = read('template.html')
   .replace('/*PEERJS*/', () => peer)
   .replace('/*GAME*/', () => game)
   .replace('/*BOARD3D*/', () => board3d);
+// Versionskennung aus dem Inhalt: die Seite vergleicht sie mit version.json und lädt bei Bedarf frisch
+const build = require('crypto').createHash('sha256').update(html).digest('hex').slice(0, 12);
+html = html.replace('/*BUILDID*/', build);
 const out = process.argv[2] || path.join(here, '..', 'index.html');
 fs.writeFileSync(out, html);
+fs.writeFileSync(path.join(path.dirname(out), 'version.json'), JSON.stringify({ v: build }) + '\n');
 console.log('ok', out, Math.round(html.length / 1024) + ' KB (3D-Teil ' + Math.round(board3d.length / 1024) + ' KB)');

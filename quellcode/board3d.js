@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import * as TX from './3d/textures.js';
 import * as MD from './3d/models.js';
-import { buildWorld, SCALE } from './3d/terrain.js';
+import { buildWorld, SCALE, patchCloud } from './3d/terrain.js';
 import { createDice } from './3d/dice.js';
 
 export function supported() {
@@ -44,7 +44,8 @@ export function create(container, opts = {}) {
 
   // ---------- Szene ----------
   const scene = new THREE.Scene();
-  scene.background = TX.skyTexture();
+  scene.background = TX.skyTexture(quality.low);
+  scene.backgroundRotation.y = 0.6;
   scene.fog = new THREE.Fog(0xcfe6ee, 26, 70);
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
   const hemi = new THREE.HemisphereLight(0xd6ebff, 0x6a5638, 1.25);
@@ -62,13 +63,13 @@ export function create(container, opts = {}) {
   // ---------- gemeinsame Ressourcen ----------
   const tex = TX.groundTextures(quality.low);
   const atlas = TX.atlasTexture();
-  const natureMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const atlasMat = new THREE.MeshLambertMaterial({ map: atlas, vertexColors: true });
-  const buildMat = new THREE.MeshStandardMaterial({ map: atlas, vertexColors: true, roughness: 0.8, metalness: 0 });
-  const shared = { tileState: { value: new Array(19).fill(0) }, time: { value: 0 } };
+  const shared = { tileState: { value: new Array(19).fill(0) }, time: { value: 0 }, macro: { value: TX.macroTexture() } };
+  const natureMat = patchCloud(new THREE.MeshLambertMaterial({ vertexColors: true }), shared, 0.24);
+  const atlasMat = patchCloud(new THREE.MeshLambertMaterial({ map: atlas, vertexColors: true }), shared, 0.24);
+  const buildMat = patchCloud(new THREE.MeshStandardMaterial({ map: atlas, vertexColors: true, roughness: 0.8, metalness: 0 }), shared, 0.24);
   const geos = {
     conifer: MD.coniferGeometry(), leaf: MD.leafTreeGeometry(), bush: MD.bushGeometry(), sheep: MD.sheepGeometry(), rock: MD.rockGeometry(),
-    bricks: MD.bricksGeometry(), hay: MD.hayGeometry(), boat: MD.boatGeometry(), blades: MD.bladesGeometry(),
+    bricks: MD.bricksGeometry(), hay: MD.hayGeometry(), boat: MD.boatGeometry(), blades: MD.bladesGeometry(), tuft: MD.tuftGeometry(), driftwood: MD.driftwoodGeometry(),
   };
   const playerGeo = {};
   const pGeo = (kind, color) => { const k = kind + color; if (!playerGeo[k]) playerGeo[k] = kind === 'huette' ? MD.hutGeometry(color) : kind === 'turm' ? MD.towerGeometry(color) : MD.roadGeometry(color); return playerGeo[k]; };
@@ -198,7 +199,7 @@ export function create(container, opts = {}) {
     }
     known.clear(); seen.forEach((k) => known.add(k));
     let anim = false;
-    sets.forEach((s) => { if (writeSet(s, now)) anim = true; });
+    sets.forEach((s) => { if (writeSet(s, now)) { anim = true; s.dirty = true; } });
     return anim;
   }
 
@@ -206,7 +207,7 @@ export function create(container, opts = {}) {
   const robber = new THREE.Group();
   {
     const parts = MD.robberParts();
-    const body = new THREE.Mesh(parts.body, new THREE.MeshStandardMaterial({ map: atlas, vertexColors: true, roughness: 0.92 }));
+    const body = new THREE.Mesh(parts.body, patchCloud(new THREE.MeshStandardMaterial({ map: atlas, vertexColors: true, roughness: 0.92 }), shared));
     body.castShadow = true; body.receiveShadow = true;
     const eyes = new THREE.Mesh(parts.eyes, new THREE.MeshBasicMaterial({ color: 0xffd34d }));
     const inner = new THREE.Group(); inner.add(body, eyes); inner.scale.setScalar(1.12);
@@ -347,7 +348,17 @@ export function create(container, opts = {}) {
   canvas.addEventListener('webglcontextlost', (ev) => { ev.preventDefault(); if (!disposed && opts.onLost) opts.onLost(); });
 
   // ---------- Würfeln ----------
-  function rollDice(values, onSettled) { dice.layout(W / H, W); dice.roll(values, onSettled); wake(4000); }
+  function rollDice(values, onSettled) {
+    let fired = false;
+    const once = () => { if (!fired) { fired = true; if (onSettled) onSettled(); } };
+    // Im Hintergrund läuft keine Animation: Ergebnis sofort melden, nichts nachträglich abspielen
+    if (document.visibilityState === 'hidden') { once(); return; }
+    dice.layout(W / H, W); dice.roll(values, once); wake(4000);
+    setTimeout(once, 2800); // falls der Tab während des Wurfs in den Hintergrund geht
+  }
+  // Zurück aus dem Hintergrund: sofort neu zeichnen (fertige Animationen springen auf ihr Ende)
+  const onVis = () => { if (document.visibilityState === 'visible') { lastRender = 0; wake(600); } };
+  document.addEventListener('visibilitychange', onVis);
 
   // ---------- Schleife ----------
   let running = true, lastRender = 0, shadowsDirty = true, lastAz = null, lastBusy = 0;
@@ -402,7 +413,8 @@ export function create(container, opts = {}) {
     }
     // Bau-Animationen
     let animating = false;
-    sets.forEach((s) => { if (s.items.some((it) => it.born && now - it.born < 560)) { writeSet(s, now); animating = true; } });
+    // So lange schreiben, bis jedes Teil seine volle Größe hat – auch wenn der Tab zwischendurch im Hintergrund war
+    sets.forEach((s) => { if (s.dirty) { if (!writeSet(s, now)) s.dirty = false; animating = true; } });
     if (animating) shadowsDirty = true;
     pops = animating ? [1] : [];
     for (let i = waves.length - 1; i >= 0; i--) {
@@ -438,6 +450,7 @@ export function create(container, opts = {}) {
   function dispose() {
     disposed = true;
     running = false;
+    document.removeEventListener('visibilitychange', onVis);
     if (ro) ro.disconnect();
     controls.dispose();
     if (world) world.dispose();
